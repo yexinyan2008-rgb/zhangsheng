@@ -1,0 +1,2020 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1677FF">
+<meta name="description" content="支付宝 · 生活缴费（水电）原型">
+<title>支付宝 · 生活缴费</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{font-size:16px}
+  html.large{font-size:18.5px}
+  body{
+    margin:0;min-height:100dvh;background:#F6F7F9;color:#1A1A1A;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    display:flex;justify-content:center;align-items:stretch;
+    -webkit-font-smoothing:antialiased;text-size-adjust:100%;-webkit-text-size-adjust:100%;
+  }
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+  input{font:inherit}
+  svg{display:block}
+  :root{
+    --blue:#1677FF; --blue-dark:#0E5FCC; --blue-soft:#EAF2FF;
+    --bg:#F6F7F9; --card:#FFFFFF; --line:#F2F3F5;
+    --t1:#1A1A1A; --t2:#666666; --t3:#999999; --t4:#BBBBBB;
+    --red:#FF3B30; --green:#00B578; --orange:#FF8A00;
+    --border:#E5E7EB;
+  }
+  .phone{
+    position:relative;width:100%;max-width:24rem;height:100dvh;
+    background:#F6F7F9;overflow:hidden;display:flex;flex-direction:column;
+    box-shadow:0 0 0 1px rgba(0,0,0,.06);
+  }
+  @media (min-width:560px){
+    body{align-items:center;padding:1rem 0}
+    .phone{height:min(48rem,calc(100dvh - 2rem));border-radius:2rem;box-shadow:0 1rem 2.5rem rgba(0,0,0,.18),0 0 0 1px rgba(0,0,0,.08)}
+  }
+  .status{flex:none;height:2.45rem;display:flex;align-items:center;justify-content:space-between;padding:0 1rem;font-size:.8rem;font-weight:600;color:#fff}
+  .status.blue{background:var(--blue)}
+  .status.white{background:#fff;color:var(--t1)}
+  .st-time{font-variant-numeric:tabular-nums;letter-spacing:.01em}
+  .st-right{display:flex;align-items:center;gap:.3rem}
+  .bars{display:flex;align-items:flex-end;gap:2px;height:.6rem}
+  .bars i{display:block;width:2.5px;background:currentColor;border-radius:1px}
+  .bars i:nth-child(1){height:35%}
+  .bars i:nth-child(2){height:55%}
+  .bars i:nth-child(3){height:75%}
+  .bars i:nth-child(4){height:95%}
+  .st-net{font-size:.6rem;font-weight:700;line-height:1}
+  .st-pct{font-size:.6rem;font-weight:700;line-height:1;opacity:.82;font-variant-numeric:tabular-nums}
+  .batt{position:relative;width:1.5rem;height:.76rem;border:1px solid currentColor;border-radius:.18rem;padding:1.5px;opacity:.9}
+  .batt b{display:block;height:100%;width:72%;background:currentColor;border-radius:1px}
+  .batt::after{content:'';position:absolute;right:-.19rem;top:50%;transform:translateY(-50%);width:2px;height:.26rem;background:currentColor;border-radius:0 2px 2px 0}
+
+  /* 页面容器 */
+  .page{position:absolute;inset:0;display:none;flex-direction:column;background:#F6F7F9}
+  .page.active{display:flex}
+  .scroll{flex:1;overflow-y:auto;overscroll-behavior:contain}
+
+  /* 顶部导航栏（各页） */
+  .nav{flex:none;height:2.625rem;background:#fff;position:relative;display:flex;align-items:center;padding:0 .625rem;border-bottom:1px solid var(--line);z-index:10}
+  .nav h1{margin:0;font-size:1rem;font-weight:600;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:var(--t1)}
+  .nav-back{width:2rem;height:2rem;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--t1)}
+  .nav-back:active{background:#F2F3F5}
+  .nav-right{margin-left:auto;display:flex;align-items:center;gap:.3rem}
+  .nav-link{width:2rem;height:2rem;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--t2);font-size:.8rem}
+  .nav-link:active{background:#F2F3F5}
+
+  /* ========== 首页（支付宝风格） ========== */
+  .home-header{position:relative;background:linear-gradient(180deg,#1677FF 0%,#1D79F3 55%,#2C86F5 100%);padding:0 0 .75rem}
+  .home-status{display:flex;align-items:center;justify-content:space-between;font-size:.8rem;font-weight:600;color:#fff;padding:.35rem 1rem .45rem}
+  .loc-row{display:flex;align-items:flex-end;gap:.3rem;padding:0 1rem .55rem}
+  .loc-city{display:flex;align-items:center;gap:.18rem;font-size:1.0625rem;font-weight:700;color:#fff;line-height:1}
+  .loc-city svg{width:.65rem;height:.65rem;margin-bottom:.1rem}
+  .loc-weather{font-size:.625rem;color:rgba(255,255,255,.82);line-height:1}
+  .search-row{display:flex;align-items:center;gap:.55rem;padding:0 1rem}
+  .search-pill{flex:1;min-width:0;display:flex;align-items:center;gap:.4rem;height:2.1rem;padding:0 .65rem;background:#fff;border-radius:1.05rem}
+  .search-pill>svg{width:15px;height:15px;color:#8A8F99;flex:none}
+  .search-pill input{flex:1;min-width:0;border:0;background:none;outline:none;font-size:.8rem;color:#333}
+  .sp-div{width:1px;height:.85rem;background:#E3E6EA;flex:none}
+  .sp-btn{font-size:.8rem;font-weight:600;color:var(--blue);flex:none}
+  .search-plus{flex:none;width:1.9rem;height:1.9rem;border-radius:50%;border:1.5px solid rgba(255,255,255,.85);color:#fff;display:flex;align-items:center;justify-content:center}
+  .search-plus:active{background:rgba(255,255,255,.18)}
+  .quick{display:grid;grid-template-columns:repeat(4,1fr);padding:.95rem 1rem .15rem}
+  .quick-item{display:flex;flex-direction:column;align-items:center;gap:.42rem;color:#fff;font-size:.75rem}
+  .quick-ico{position:relative;width:2.5rem;height:2.5rem;border-radius:.8rem;background:rgba(255,255,255,.16);color:#fff;display:flex;align-items:center;justify-content:center}
+  .quick-ico svg{width:1.5rem;height:1.5rem}
+  .quick-item:active .quick-ico{background:rgba(255,255,255,.32)}
+  .badge{position:absolute;top:-.42rem;right:-.62rem;height:1rem;padding:0 .28rem;border-radius:.5rem .5rem .5rem 0;background:#FF5B33;color:#fff;font-size:.5625rem;font-weight:600;line-height:1;display:flex;align-items:center;white-space:nowrap}
+  .reddot{position:absolute;top:-.06rem;right:-.06rem;width:.45rem;height:.45rem;border-radius:50%;background:#FF3B30;border:1.5px solid #2C86F5}
+
+  /* 白色卡片（首页通用） */
+  .apps-card{position:relative;z-index:2;margin:-.1rem .75rem 0;padding:.85rem .3rem .3rem;background:#fff;border-radius:1rem;box-shadow:0 .4rem 1.2rem rgba(16,63,136,.12)}
+  .apps{display:grid;grid-template-columns:repeat(5,1fr);row-gap:.8rem}
+  .app{display:flex;flex-direction:column;align-items:center;gap:.34rem;font-size:.7rem;color:#333;line-height:1.1}
+  .app-ico{position:relative;width:2.2rem;height:2.2rem;border-radius:.7rem;display:flex;align-items:center;justify-content:center;color:#fff}
+  .app-ico svg{width:1.25rem;height:1.25rem}
+  .app:active{opacity:.7}
+  /* 缴费步骤引导：红色小点 */
+  .step-dot{display:inline-block;width:.32rem;height:.32rem;border-radius:50%;background:#FF3B30;flex:none;vertical-align:middle;animation:dotPulse 1.5s ease-out infinite}
+  .step-dot.done{background:#3C8F36;animation:none}
+  .dot-pin{position:absolute;top:-.08rem;right:-.08rem;z-index:3}
+  .row .r-name .step-dot{margin-left:.3rem}
+  .step-ring{position:absolute;inset:-.3rem;border:1.5px solid #FF3B30;border-radius:.8rem;pointer-events:none;z-index:4;animation:ringPulse 1.6s ease-out infinite}
+  @keyframes dotPulse{0%{box-shadow:0 0 0 0 rgba(255,59,48,.45)}70%{box-shadow:0 0 0 .26rem rgba(255,59,48,0)}100%{box-shadow:0 0 0 0 rgba(255,59,48,0)}}
+  @keyframes ringPulse{0%{box-shadow:0 0 0 0 rgba(255,59,48,.35)}70%{box-shadow:0 0 0 .3rem rgba(255,59,48,0)}100%{box-shadow:0 0 0 0 rgba(255,59,48,0)}}
+  /* 底部步骤提示条（悬浮于底栏上方） */
+  .step-bar{position:absolute;left:.75rem;right:.75rem;z-index:65;display:none;align-items:center;justify-content:center;gap:.4rem;padding:.5rem .55rem;border-radius:.5rem;background:#FFF4F2;font-size:.8rem;font-weight:600;color:#D8452F;line-height:1.3}
+  .step-bar.show{display:flex}
+  .step-bar.done{background:#F1F8EF;color:#3C8F36}
+  /* 引导遮罩：除红圈目标外全部蒙灰且不可点击（四条贴片围出目标空洞） */
+  .mask{position:absolute;inset:0;z-index:60;display:none;pointer-events:none}
+  .mask.on{display:block}
+  .mask i{position:absolute;background:rgba(125,132,145,.25);pointer-events:auto}
+  .mask .m-top{left:0;right:0;top:0}
+  .mask .m-bottom{left:0;right:0;bottom:0}
+  .mask .m-left{left:0}
+  .mask .m-right{right:0}
+  /* 开场教学：透明点击拦截层（开场阶段点任何地方都无效果） */
+  .intro-shield{position:absolute;inset:0;z-index:96;display:none;background:transparent}
+  /* 开场教学：浏览器拦截自动播放时显示"点击开始"提示层 */
+  .intro-unlock{position:absolute;inset:0;z-index:97;display:none;flex-direction:column;align-items:center;justify-content:center;gap:.9rem;padding:1.5rem;background:rgba(255,255,255,.97);cursor:pointer}
+  .intro-unlock.show{display:flex}
+  .intro-unlock .unlock-ico{width:4.6rem;height:4.6rem;border-radius:50%;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center}
+  .intro-unlock .unlock-ico svg{width:2.4rem;height:2.4rem}
+  .intro-unlock .unlock-title{font-size:1.5rem;font-weight:700;color:#1A1A1A;text-align:center}
+  .intro-unlock .unlock-sub{font-size:1rem;color:#6B7280;text-align:center}
+  .dots{display:flex;justify-content:center;gap:.18rem;padding:.6rem 0 .15rem}
+  .dots i{width:.28rem;height:.16rem;border-radius:.1rem;background:#DCE0E7}
+  .dots i.on{width:.7rem;background:var(--blue)}
+  .card{margin:.6rem .75rem 0;padding:.1rem 0 .2rem;background:#fff;border-radius:.75rem}
+  .c-head{display:flex;align-items:center;justify-content:space-between;padding:.75rem .9rem .1rem}
+  .c-title{display:flex;align-items:center;gap:.3rem;font-size:.85rem;font-weight:600;color:#1A1A1A}
+  .c-title::before{content:'';width:.16rem;height:.78rem;border-radius:.1rem;background:var(--blue)}
+  .c-more{display:flex;align-items:center;gap:.1rem;font-size:.72rem;color:#8A8F99}
+  .msg-row{display:flex;align-items:flex-start;gap:.6rem;padding:.72rem .9rem;border-top:1px solid #F5F6F8}
+  .msg-row:first-of-type{margin-top:.55rem}
+  .msg-ico{flex:none;width:1.7rem;height:1.7rem;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff}
+  .msg-ico svg{width:.95rem;height:.95rem}
+  .msg-main{flex:1;min-width:0}
+  .msg-title{font-size:.8rem;color:#1A1A1A}
+  .msg-desc{font-size:.75rem;color:#5A5F66;margin-top:.18rem;line-height:1.4}
+  .msg-time{flex:none;font-size:.65rem;color:#B0B4BB;padding-top:.1rem}
+  .unread{display:flex;align-items:center;gap:.15rem;font-size:.72rem;color:#8A8F99}
+  .unread b{font-weight:600;color:#1A1A1A}
+  .unread i{width:.32rem;height:.32rem;border-radius:50%;background:#FF3B30}
+  .rec-tabs{display:flex;gap:.4rem;margin:.85rem .75rem 0}
+  .rec-tab{flex:1;position:relative;padding:.45rem 0;text-align:center;font-size:.82rem;color:#8A8F99}
+  .rec-tab.on{color:#1A1A1A;font-weight:600}
+  .rec-tab.on::after{content:'';position:absolute;left:50%;bottom:.05rem;transform:translateX(-50%);width:1.1rem;height:.16rem;border-radius:.1rem;background:var(--blue)}
+  .promo{margin:.2rem .75rem 0;padding:1.15rem .9rem 1.3rem;background:#fff;border-radius:.75rem;text-align:center}
+  .promo-title{font-size:.95rem;font-weight:700;color:#1A1A1A}
+  .promo-sub{font-size:.75rem;color:#8A8F99;margin-top:.4rem}
+  .promo-dots{display:flex;justify-content:flex-end;gap:.16rem;margin-bottom:.55rem}
+  .promo-dots i{width:.22rem;height:.22rem;border-radius:50%;background:#E3E6EA}
+  .promo-dots i.on{background:#C8CDD6}
+
+  /* ========== 生活缴费 ========== */
+  .life-top{position:relative;padding-bottom:1.9rem;background:linear-gradient(180deg,#EAF3FF 0%,#D9E9FF 100%)}
+  .life-nav{display:flex;align-items:center;justify-content:space-between;padding:.4rem .5rem 0}
+  .life-title{margin-top:.5rem;text-align:center;font-size:1.75rem;font-weight:800;letter-spacing:.02em;color:#0E3D7A}
+  .life-sub{margin-top:.25rem;text-align:center;font-size:.72rem;color:#5B7BA6}
+  .life-card{margin:.6rem .75rem 0;padding:.95rem .85rem .85rem;background:#fff;border-radius:.9rem;box-shadow:0 .3rem .9rem rgba(16,63,136,.08)}
+  .addcard{display:flex;align-items:center;gap:.6rem;padding:.7rem .7rem;border:1px solid #EDF0F5;border-radius:.7rem}
+  .addcard .ac-ico{flex:none;width:2rem;height:2rem;border-radius:50%;background:#EAF2FF;color:var(--blue);display:flex;align-items:center;justify-content:center}
+  .addcard .ac-ico svg{width:1.05rem;height:1.05rem}
+  .addcard .ac-main{flex:1;min-width:0}
+  .addcard .ac-t{font-size:.85rem;font-weight:600}
+  .addcard .ac-s{font-size:.68rem;color:#8A8F99;margin-top:.12rem}
+  .btn-mini{flex:none;height:1.75rem;padding:0 .75rem;border-radius:.875rem;background:var(--blue);color:#fff;font-size:.75rem;font-weight:600}
+  .btn-mini:active{background:var(--blue-dark)}
+  .bill-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;margin-top:.8rem}
+  .tile{position:relative;display:flex;flex-direction:column;align-items:center;gap:.38rem;padding:.75rem 0 .6rem;border-radius:.6rem;background:#F7F9FC}
+  .tile svg{width:1.4rem;height:1.4rem}
+  .tile span{font-size:.7rem;color:#3D4450}
+  .tile:active{background:#EDF3FF}
+  .tile.blue span{color:var(--blue);font-weight:600}
+  .other-card{margin:.6rem .75rem 0;padding:.8rem .85rem .85rem;background:#fff;border-radius:.75rem}
+  .other-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;margin-top:.6rem}
+  .duo{display:grid;grid-template-columns:1fr 1fr;gap:.55rem;margin:.6rem .75rem 0}
+  .duo-card{display:flex;align-items:center;gap:.5rem;padding:.75rem .7rem;background:#fff;border-radius:.75rem}
+  .duo-ico{flex:none;width:1.7rem;height:1.7rem;border-radius:.45rem;background:#EAF2FF;color:var(--blue);display:flex;align-items:center;justify-content:center}
+  .duo-ico svg{width:.95rem;height:.95rem}
+  .duo-t{font-size:.8rem;color:#1A1A1A;font-weight:600}
+  .duo-s{font-size:.625rem;color:#8A8F99;margin-top:.12rem}
+
+  /* 底部 Tab */
+  .tabbar{flex:none;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:calc(.4rem + env(safe-area-inset-bottom))}
+  .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:.12rem;padding:.38rem 0 .4rem;color:#909399;font-size:.675rem}
+  .tab.on{color:var(--blue)}
+  .tab svg{width:1.3rem;height:1.3rem}
+  .tab-fab{flex:none;width:2.9rem;display:flex;justify-content:center;align-items:flex-end;padding-bottom:.3rem}
+  .fab{width:2.55rem;height:2.55rem;border-radius:50%;background:linear-gradient(145deg,#4AA2FF,#1677FF);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.2rem;font-weight:700;box-shadow:0 .28rem .7rem rgba(22,119,255,.38)}
+  .tab-badge{position:absolute;top:-.05rem;right:-.55rem;min-width:.85rem;height:.85rem;padding:0 .18rem;border-radius:.425rem;background:#FF3B30;color:#fff;font-size:.5625rem;font-weight:600;display:flex;align-items:center;justify-content:center;line-height:1}
+  .tab-ico{position:relative;display:flex;align-items:center;justify-content:center}
+
+  /* 列表行 */
+  .sect-title{font-size:.725rem;color:var(--t3);padding:.3rem 1rem .5rem}
+  .rows{background:#fff;border-radius:.75rem;overflow:hidden;margin:0 .75rem}
+  .row{display:flex;align-items:center;gap:.7rem;padding:.9rem 1rem;border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:0}
+  .row .r-ico{width:2.1rem;height:2.1rem;border-radius:.55rem;display:flex;align-items:center;justify-content:center;color:#fff;flex:none}
+  .row .r-ico svg{width:1.15rem;height:1.15rem}
+  .row .r-main{flex:1;min-width:0}
+  .row .r-name{font-size:.9rem}
+  .row .r-sub{font-size:.725rem;color:var(--t3);margin-top:.12rem}
+  .row .r-amt{font-size:.9rem;font-weight:600;font-variant-numeric:tabular-nums}
+  .row .r-amt.paid{font-size:.75rem;font-weight:600;color:#3C8F36}
+  .row .r-arrow{color:var(--t4);flex:none}
+  .row.stat{justify-content:space-between}
+  .row.stat .r-label{font-size:.85rem;color:var(--t2)}
+  .row.stat .r-val{font-size:.85rem;max-width:60%;text-align:right;word-break:break-all}
+
+  .total-bar{display:flex;align-items:baseline;justify-content:space-between;padding:.9rem 1rem;margin:.75rem;background:#fff;border-radius:.75rem}
+  .total-bar .tb-label{font-size:.85rem;color:var(--t2)}
+  .total-bar .tb-val{font-size:1.15rem;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums}
+  .total-bar .tb-val small{font-size:.75rem;font-weight:600;margin-right:.08rem}
+
+  .foot{flex:none;background:#fff;border-top:1px solid var(--line);padding:.65rem;padding-bottom:calc(.65rem + env(safe-area-inset-bottom))}
+  .btn-primary{display:flex;align-items:center;justify-content:center;width:100%;height:2.625rem;border-radius:.5rem;background:var(--blue);color:#fff;font-size:.975rem;font-weight:600;transition:transform .12s ease,background .2s}
+  .btn-primary:active{background:var(--blue-dark);transform:scale(.988)}
+  .btn-primary.ghost{background:#fff;color:var(--blue);box-shadow:inset 0 0 0 1.5px var(--blue)}
+  .btn-primary.ghost:active{background:var(--blue-soft)}
+  .foot .agree{display:flex;align-items:flex-start;gap:.35rem;font-size:.72rem;color:var(--t3);margin-bottom:.5rem;line-height:1.45}
+  .foot .agree b{color:var(--blue);font-weight:400}
+  .cbox{width:.9rem;height:.9rem;border-radius:50%;flex:none;margin-top:.03rem;box-shadow:inset 0 0 0 1.2px #C8C9CC;display:flex;align-items:center;justify-content:center}
+  .cbox.on{background:var(--blue);box-shadow:none;color:#fff}
+  .cbox svg{width:.7rem;height:.7rem;opacity:0}
+  .cbox.on svg{opacity:1}
+
+  .ele-hero{margin:.75rem;background:#fff;border-radius:.75rem;padding:1rem 1rem;position:relative;overflow:hidden}
+  .ele-hero .eh-label{font-size:.8rem;color:var(--t3)}
+  .ele-hero .eh-amount{display:flex;align-items:baseline;gap:.12rem;margin-top:.35rem}
+  .ele-hero .eh-amount .cur{font-size:1rem;font-weight:600;color:var(--blue)}
+  .ele-hero .eh-amount .num{font-size:1.9rem;font-weight:700;color:var(--blue);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .ele-hero .eh-break{font-size:.6875rem;color:var(--t3);margin-top:.5rem;line-height:1.5}
+  .ele-hero .eh-tag{position:absolute;right:1rem;top:1rem;font-size:.6875rem;color:var(--orange);background:#FFF4E6;border-radius:.25rem;padding:.15rem .35rem}
+
+  .field-block{margin:0 .75rem .75rem}
+  .field-block .fb-label{font-size:.8rem;color:var(--t2);margin-bottom:.5rem;display:flex;align-items:center;justify-content:space-between}
+  .fb-label .fb-edit{font-size:.7rem;color:var(--blue)}
+  .field{display:flex;align-items:center;gap:.2rem;height:2.75rem;padding:0 .8rem;background:#fff;border-radius:.5rem;box-shadow:inset 0 0 0 1px #E4E6EA;transition:box-shadow .2s}
+  .field .fh-cur{font-size:1rem;font-weight:600;color:var(--t1)}
+  .field input{flex:1;min-width:0;border:0;background:none;outline:none;font-size:1.1rem;font-weight:700;letter-spacing:-.01em;color:var(--t1);font-variant-numeric:tabular-nums}
+  .field input::placeholder{font-weight:400;color:var(--t4)}
+  .field.err{box-shadow:inset 0 0 0 1.5px var(--red)}
+  .field.ok{box-shadow:inset 0 0 0 1.5px var(--blue)}
+  .field-hint{font-size:.6875rem;color:var(--t3);margin-top:.45rem;display:flex;align-items:center;gap:.2rem}
+  .field-err{font-size:.72rem;color:var(--red);margin-top:.45rem;display:none;align-items:center;gap:.2rem}
+  .field-err.show{display:flex}
+
+  .bill-head{margin:.75rem;background:#fff;border-radius:.75rem;padding:1rem}
+  .bill-head .bh-top{display:flex;align-items:center;justify-content:space-between}
+  .bill-head .bh-type{font-size:.95rem;font-weight:600}
+  .bill-head .bh-status{font-size:.6875rem;color:var(--orange);background:#FFF4E6;border-radius:.25rem;padding:.12rem .4rem}
+  .bill-head .bh-status.ok{color:#3C8F36;background:#F1F8EF}
+  .bill-head .bh-amount{font-size:1.75rem;font-weight:700;letter-spacing:-.02em;margin:.55rem 0 .15rem;font-variant-numeric:tabular-nums}
+  .bill-head .bh-amount small{font-size:1rem;margin-right:.08rem}
+  .bill-head .bh-meta{font-size:.72rem;color:var(--t3)}
+
+  .done-wrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 1.5rem}
+  .done-circle{width:4.6rem;height:4.6rem;border-radius:50%;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 .45rem rgba(0,181,120,.14);animation:pop .45s cubic-bezier(.2,1.4,.4,1) both}
+  .done-circle svg{width:2.4rem;height:2.4rem}
+  @keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+  .done-title{font-size:1.25rem;font-weight:600;margin:1.1rem 0 .35rem}
+  .done-amount{font-size:1.55rem;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .done-meta{font-size:.8rem;color:var(--t3);margin-top:.7rem;text-align:center;line-height:1.6}
+  .done-btns{display:flex;gap:.6rem;width:100%;margin-top:1.8rem}
+
+  .cong-wrap{flex:1;display:flex;flex-direction:column;align-items:center;padding:2.8rem 1.5rem 2.2rem}
+  .cong-title{font-size:1.3rem;font-weight:700;color:var(--t1);text-align:center;line-height:1.55;animation:pop .5s cubic-bezier(.2,1.4,.4,1) both}
+  .cong-art{flex:1;display:flex;align-items:center;justify-content:center;width:100%}
+  .cong-sticker{position:relative;width:11rem;height:11rem;display:flex;align-items:center;justify-content:center;background:linear-gradient(165deg,#FFF6E5,#FFE9EC 55%,#FFF0F5);border-radius:1.6rem;box-shadow:0 .5rem 1.4rem rgba(255,110,80,.22);animation:pop .55s cubic-bezier(.2,1.4,.4,1) both}
+  .cong-sticker .main{font-size:5.4rem;line-height:1;animation:bounce 1.15s ease-in-out infinite}
+  .cong-sticker .s{position:absolute;font-size:2.15rem;line-height:1;animation:sway 1.8s ease-in-out infinite}
+  .cong-sticker .s1{top:.6rem;left:.8rem}
+  .cong-sticker .s2{top:.45rem;right:.75rem;animation-delay:.35s}
+  .cong-sticker .s3{bottom:.9rem;left:.95rem;animation-delay:.7s}
+  .cong-sticker .s4{bottom:1.05rem;right:.9rem;animation-delay:1.05s}
+  @keyframes bounce{0%,100%{transform:translateY(0) rotate(-5deg)}50%{transform:translateY(-.45rem) rotate(5deg)}}
+  @keyframes sway{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-.35rem) scale(1.08)}}
+  .cong-btn{width:100%;margin-top:1.2rem}
+
+
+  .focus-ring{position:absolute;inset:-.28rem;border:.17rem solid var(--red);border-radius:.75rem;pointer-events:none;z-index:6;animation:ringBreath 1.6s ease-in-out infinite}
+  .focus-ring.round{border-radius:999px}
+  @keyframes ringBreath{
+    0%,100%{opacity:.45;transform:scale(.99);box-shadow:0 0 0 0 rgba(255,59,48,.3)}
+    50%{opacity:1;transform:scale(1.02);box-shadow:0 0 0 .45rem rgba(255,59,48,.1)}
+  }
+  .shake{animation:shake .42s cubic-bezier(.36,.07,.19,.97) both}
+  @keyframes shake{
+    0%,100%{transform:translateX(0)}
+    12%{transform:translateX(-.4rem)}
+    28%{transform:translateX(.4rem)}
+    44%{transform:translateX(-.26rem)}
+    60%{transform:translateX(.26rem)}
+    78%{transform:translateX(-.1rem)}
+  }
+  .toast{position:absolute;left:50%;bottom:5.6rem;transform:translate(-50%,.4rem);max-width:78%;padding:.55rem .95rem;border-radius:.5rem;background:rgba(0,0,0,.82);color:#fff;font-size:.85rem;line-height:1.4;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:90}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .toast.err{background:rgba(214,45,37,.94)}
+  .toast.ok{background:rgba(0,146,97,.94)}
+
+  .sheet{position:absolute;inset:0;display:none;z-index:85}
+  .sheet.open{display:block}
+  .sheet-mask{position:absolute;inset:0;background:rgba(0,0,0,.45);animation:fadeIn .2s both}
+  .sheet-panel{position:absolute;left:0;right:0;bottom:0;max-height:86%;background:#fff;border-radius:1rem 1rem 0 0;display:flex;flex-direction:column;animation:slideUp .28s cubic-bezier(.22,.61,.36,1) both}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  @keyframes slideUp{from{transform:translateY(100%)}to{transform:none}}
+  .sheet-head{flex:none;position:relative;display:flex;align-items:center;justify-content:center;padding:.9rem 1rem;border-bottom:1px solid var(--line)}
+  .sheet-head h2{margin:0;font-size:1rem;font-weight:600}
+  .sheet-close{position:absolute;right:.4rem;top:50%;transform:translateY(-50%);width:2rem;height:2rem;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--t2)}
+  .sheet-close:active{background:#F2F3F5}
+  .sheet-body{flex:1;overflow-y:auto;padding:.4rem 1rem 1rem}
+  .sheet-foot{flex:none;padding:.7rem;border-top:1px solid var(--line);padding-bottom:calc(.7rem + env(safe-area-inset-bottom))}
+  .d-row{display:flex;align-items:baseline;justify-content:space-between;padding:.68rem 0;border-bottom:1px solid #F2F3F5;font-size:.85rem}
+  .d-row:last-child{border-bottom:0}
+  .d-row .dk{color:var(--t2)}
+  .d-row .dv{font-weight:600;font-variant-numeric:tabular-nums}
+  .d-row.sum{border-top:1px solid #F2F3F5;border-bottom:0;margin-top:.25rem}
+  .d-row.sum .dk{font-size:.9rem;color:var(--t1);font-weight:600}
+  .d-row.sum .dv{font-size:1.05rem;color:var(--blue)}
+  .d-group{margin-top:.7rem;font-size:.72rem;color:var(--t3)}
+
+  /* 支付密码验证弹层（调出模拟手机数字键盘） */
+  .pwd{position:absolute;inset:0;z-index:88;display:flex;flex-direction:column;background:rgba(10,14,22,.6);opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}
+  .pwd.open{opacity:1;visibility:visible}
+  .pwd-body{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:1rem}
+  .pwd-panel{width:15.5rem;padding:1.15rem 1rem .9rem;border-radius:1.1rem;background:#1D2433;color:#fff;text-align:center;box-shadow:0 .6rem 2rem rgba(0,0,0,.35);transform:translateY(.4rem) scale(.97);transition:transform .22s cubic-bezier(.22,.61,.36,1)}
+  .pwd.open .pwd-panel{transform:none}
+  .pwd-title{font-size:.92rem;font-weight:700}
+  .pwd-sub{font-size:.66rem;color:rgba(255,255,255,.55);margin-top:.22rem;line-height:1.4}
+  .pwd-dots{position:relative;display:flex;align-items:center;justify-content:center;gap:.55rem;height:2.6rem;margin:.9rem auto 0;border-radius:.6rem;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1.5px transparent;transition:box-shadow .15s}
+  .pwd-dots.err{box-shadow:inset 0 0 0 1.5px #FF5F5A}
+  .pwd-dots .d{width:.72rem;height:.72rem;border-radius:50%;background:rgba(255,255,255,.2);transition:background .12s}
+  .pwd-dots .d.on{background:#fff}
+  .keypad{position:relative;flex:none;display:grid;grid-template-columns:repeat(3,1fr);gap:.3rem;padding:.35rem .35rem calc(.5rem + env(safe-area-inset-bottom));background:#232936;border-radius:1rem 1rem 0 0;box-shadow:0 -.4rem 1.2rem rgba(0,0,0,.28);transform:translateY(100%);transition:transform .24s cubic-bezier(.22,.61,.36,1)}
+  .pwd.open .keypad{transform:none}
+  /* Keep the guide inside the next digit key. */
+  .keypad .kp .focus-ring{inset:.2rem;border-radius:.4rem}
+  .kp{position:relative;height:2.9rem;border-radius:.5rem;background:#333B4C;color:#fff;font-size:1.3rem;font-weight:600;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+  .kp:active{background:#414A5E}
+  .kp.blank{background:none;pointer-events:none}
+  .kp svg{width:1.3rem;height:1.3rem}
+  /* 密码校验中：键盘与按钮暂时失效，等结果出来再跳转 */
+  .pwd.busy .keypad{opacity:.5;pointer-events:none}
+  .pwd.busy .pwd-ok{opacity:.6}
+  .pwd-hint{margin-top:.55rem;font-size:.66rem;color:#FFC64D}
+  .pwd-err{margin-top:.45rem;font-size:.66rem;color:#FF7A7A;display:none}
+  .pwd-err.show{display:block}
+  .pwd-btns{display:flex;gap:.5rem;margin-top:.85rem}
+  .pwd-cancel{flex:1;height:2rem;border-radius:.6rem;background:rgba(255,255,255,.1);color:rgba(255,255,255,.82);font-size:.74rem;font-weight:600;text-align:center}
+  .pwd-cancel:active{background:rgba(255,255,255,.18)}
+  .pwd-ok{flex:1;height:2rem;border-radius:.6rem;background:var(--blue);color:#fff;font-size:.74rem;font-weight:600;text-align:center}
+  .pwd-ok:active{background:var(--blue-dark)}
+
+  /* 人脸支付弹层 */
+  .face{position:absolute;inset:0;z-index:89;display:flex;align-items:center;justify-content:center;background:rgba(10,14,22,.6);opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}
+  .face.open{opacity:1;visibility:visible}
+  .face-panel{position:relative;width:16rem;padding:1.15rem 1rem 1rem;border-radius:1.1rem;background:#1D2433;color:#fff;text-align:center;box-shadow:0 .6rem 2rem rgba(0,0,0,.35);transform:translateY(.4rem) scale(.97);transition:transform .22s cubic-bezier(.22,.61,.36,1)}
+  .face.open .face-panel{transform:none}
+  .face-title{font-size:.92rem;font-weight:700}
+  .face-sub{font-size:.66rem;color:rgba(255,255,255,.55);margin-top:.22rem;line-height:1.45;min-height:2.7em}
+  .face-stage{position:relative;width:8.4rem;height:8.4rem;margin:.55rem auto 0;display:flex;align-items:center;justify-content:center}
+  .face-ring{position:absolute;inset:0;border-radius:50%;border:1.5px dashed rgba(77,163,255,.5);animation:faceSpin 8s linear infinite}
+  @keyframes faceSpin{to{transform:rotate(360deg)}}
+  .face-mask{position:relative;width:6.6rem;height:6.6rem;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 50% 32%,rgba(77,163,255,.42),rgba(77,163,255,.06) 72%);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.2);transition:background .2s,box-shadow .2s}
+  .face-mask svg{width:76%;height:76%;margin:12% 0 0 12%;color:rgba(255,255,255,.92)}
+  .face-scan{position:absolute;left:8%;right:8%;height:2px;border-radius:999px;background:linear-gradient(90deg,transparent,#4DA3FF,transparent);box-shadow:0 0 .55rem #4DA3FF;animation:faceScan 1.5s ease-in-out infinite}
+  @keyframes faceScan{0%{top:18%}50%{top:76%}100%{top:18%}}
+  .face-stage.ok .face-ring{border-color:rgba(0,181,120,.7);animation-play-state:paused}
+  .face-stage.ok .face-mask{background:radial-gradient(circle at 50% 32%,rgba(0,181,120,.4),rgba(0,181,120,.06) 72%);box-shadow:inset 0 0 0 2px rgba(0,181,120,.85)}
+  .face-stage.ok .face-scan,.face-stage.err .face-scan{display:none}
+  .face-stage.err .face-ring{border-color:rgba(255,95,90,.7);animation-play-state:paused}
+  .face-stage.err .face-mask{background:radial-gradient(circle at 50% 32%,rgba(255,59,48,.36),rgba(255,59,48,.06) 72%);box-shadow:inset 0 0 0 2px rgba(255,95,90,.85)}
+  .face-badge{position:absolute;right:.3rem;bottom:.45rem;width:1.9rem;height:1.9rem;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 .2rem .6rem rgba(0,0,0,.35);opacity:0;transform:scale(.5);transition:opacity .18s,transform .18s}
+  .face-badge svg{width:.95rem;height:.95rem}
+  .face-badge.ok{opacity:1;transform:none;background:var(--green)}
+  .face-badge.err{opacity:1;transform:none;background:var(--red)}
+  .face-amount{margin-top:.7rem;font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums}
+  .face-state{margin-top:.3rem;font-size:.72rem;font-weight:600;color:rgba(255,255,255,.75)}
+  .face-state.ok{color:#38D39F}
+  .face-state.err{color:#FF8A85}
+  .face-btns{display:flex;gap:.5rem;margin-top:.85rem}
+  /* 识别失败时的引导：红框框出重试按钮，其余区域调黑（与页面引导遮罩一致） */
+  .face-guide{position:absolute;inset:0;z-index:3;border-radius:1.1rem;background:rgba(10,14,22,.62);opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}
+  .face-panel.guiding .face-guide{opacity:1;visibility:visible}
+  .face-panel.guiding #face-retry{position:relative;z-index:5}
+  .face-panel.guiding .face-btns .pwd-cancel{opacity:.4}
+
+  .proto{position:absolute;right:.7rem;top:2.6rem;display:flex;gap:.45rem;z-index:65}
+  .proto button{height:1.65rem;padding:0 .55rem;border-radius:999px;font-size:.7rem;font-weight:600;background:rgba(255,255,255,.2);color:#fff;backdrop-filter:blur(6px);display:flex;align-items:center;gap:.2rem}
+  .proto button:active{background:rgba(255,255,255,.32)}
+  .proto button.on{background:#fff;color:var(--blue)}
+</style>
+<style>
+#alipay-language{position:absolute;left:50%;top:4px;transform:translateX(-50%);z-index:1100;
+  border:1px solid #8caabc;border-radius:999px;padding:6px 11px;background:#fff;color:#16456b;
+  font:600 14px system-ui;white-space:nowrap;cursor:pointer;touch-action:manipulation}
+#alipay-language:focus-visible{outline:2px solid #1677ff;outline-offset:2px}
+</style></head>
+<body>
+
+<div class="phone" id="phone">
+<button id="alipay-language" type="button" aria-label="切换教学播报语言">播报：普通话</button>
+
+  <!-- ============================ 首页 ============================ -->
+  <section class="page active" id="page-home">
+    <div class="home-header">
+      <div class="home-status">
+        <span class="st-time" id="clock">22:09</span>
+        <span class="st-right"><span class="bars"><i></i><i></i><i></i><i></i></span><span class="st-net">5G</span><span class="st-pct">78%</span><span class="batt"><b></b></span></span>
+      </div>
+
+      <div class="loc-row">
+        <span class="loc-city">福州市<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></svg></span>
+        <span class="loc-weather">阴 20°C</span>
+      </div>
+
+      <div class="search-row">
+        <div class="search-pill">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.4-3.4"/></svg>
+          <input placeholder="支付宝学生验证" readonly aria-label="搜索">
+          <span class="sp-div"></span>
+          <button class="sp-btn" id="btn-search">搜索</button>
+        </div>
+        <button class="search-plus" data-unsupported="添加" aria-label="添加">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      </div>
+
+      <div class="quick">
+        <button class="quick-item" data-unsupported="扫一扫">
+          <span class="quick-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 8.5V5.5a1.2 1.2 0 0 1 1.2-1.2h3M20 8.5V5.5a1.2 1.2 0 0 0-1.2-1.2h-3M4 15.5v3a1.2 1.2 0 0 0 1.2 1.2h3M20 15.5v3a1.2 1.2 0 0 1-1.2 1.2h-3M3.5 12h17"/></svg></span>
+          <span>扫一扫</span>
+        </button>
+        <button class="quick-item" data-unsupported="收付款">
+          <span class="quick-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.2"/><path d="M12 8.2v7.6M8.6 12h6.8M8.6 15.4h6.8"/></svg></span>
+          <span>收付款</span>
+        </button>
+        <button class="quick-item" data-unsupported="出行">
+          <span class="quick-ico">
+            <span class="badge">领里程</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L3 11l7 2 2 7 9-17z"/></svg>
+          </span>
+          <span>出行</span>
+        </button>
+        <button class="quick-item" data-unsupported="卡包">
+          <span class="quick-ico">
+            <span class="reddot"></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="6" width="18" height="12.5" rx="2"/><path d="M3 10h18M7 14.5h3"/></svg>
+          </span>
+          <span>卡包</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="scroll">
+      <div class="apps-card">
+        <div class="apps">
+          <button class="app" data-unsupported="芭芭农场"><span class="app-ico" style="background:linear-gradient(145deg,#8ED261,#43AE3B)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3c3.2 2.2 5 5.2 5 8.1a5 5 0 0 1-10 0C7 8.2 8.8 5.2 12 3z"/></svg></span><span>芭芭农场</span></button>
+          <button class="app" data-unsupported="高德团购"><span class="app-ico" style="background:linear-gradient(145deg,#5AA9FF,#1B6FE0)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 5.2 10 3v16l-6.6 2.2zM11 3l9.6 3.2v15.3L11 19z"/></svg></span><span>高德团购</span></button>
+          <button class="app" data-unsupported="市民中心"><span class="app-ico" style="background:linear-gradient(145deg,#59B4FF,#2F86F0)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 4h9l5 4v12H5z" opacity=".35"/><circle cx="10" cy="11" r="2.6"/><path d="M6 18c.6-2.4 2.2-3.6 4-3.6s3.4 1.2 4 3.6z"/></svg></span><span>市民中心</span></button>
+          <button class="app" data-unsupported="飞猪旅行"><span class="app-ico" style="background:linear-gradient(145deg,#FFD86B,#FF9F2E)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 3L3 11l7 2 2 7 9-17z"/></svg></span><span>飞猪旅行</span></button>
+          <button class="app" data-unsupported="淘票票"><span class="app-ico" style="background:linear-gradient(145deg,#FF8A7A,#F2543D)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6h18v3a3 3 0 0 0 0 6v3H3v-3a3 3 0 0 0 0-6z"/></svg></span><span>淘票票</span></button>
+          <button class="app" data-unsupported="余额宝"><span class="app-ico" style="background:linear-gradient(145deg,#FFB36B,#FF7A2F)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3c4.6 0 8.4 3.2 9.4 7.5-1.3.6-2.9.9-4.4.6-2-.4-3.7-1.7-5-3.4-1.4 1.7-3 3-5 3.4-1.5.3-3.1 0-4.4-.6C3.6 6.2 7.4 3 12 3z"/><path d="M3.6 13.2c1.4.5 2.9.6 4.3.3 2-.4 3.6-1.6 4.9-3.2-.9 2.6-2.8 5-5.4 6.6 2 .9 4.2 1.2 6.3.8-.9 1.7-2.2 3.2-3.7 4.3-3-.9-5.4-2.9-6.8-5.6-.4-.8-.7-1.6-.9-2.4.5-.2 1-.5 1.3-.8z"/></svg></span><span>余额宝</span></button>
+          <button class="app" data-unsupported="运动"><span class="app-ico" style="background:linear-gradient(145deg,#6FC3FF,#2C82EE)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="14.5" cy="4.6" r="2.1" fill="currentColor" stroke="none"/><path d="M4 13.5l3.4-1.6 2.6 2.4 3-3.4 4 1.4M9.6 9.6l1.7 1.9M14 15.6l-3.4 5.2"/></svg></span><span>运动</span></button>
+          <button class="app" data-unsupported="医疗健康"><span class="app-ico" style="background:linear-gradient(145deg,#7FB8FF,#3E7CE0)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21S3.6 15.8 3.6 9.7A5 5 0 0 1 12 6a5 5 0 0 1 8.4 3.7C20.4 15.8 12 21 12 21z"/><path d="M12 8.4v5M9.5 10.9h5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg></span><span>医疗健康</span></button>
+          <button class="app" data-unsupported="蚂蚁庄园"><span class="app-ico" style="background:linear-gradient(145deg,#FFC46B,#FF8A34)"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12.5" r="7.5"/><path d="M12 5c-1.8 0-3 1.2-3 2.6M8.6 9.4c-.9.8-1.4 1.9-1.4 3.1" opacity=".45"/></svg></span><span>蚂蚁庄园</span></button>
+          <button class="app" data-unsupported="全部"><span class="app-ico" style="background:#EDF0F5;color:#8A8F99"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="7" r="2"/><circle cx="12" cy="7" r="2"/><circle cx="18" cy="7" r="2"/><circle cx="6" cy="13" r="2"/><circle cx="12" cy="13" r="2"/><circle cx="18" cy="13" r="2"/></svg></span><span>全部</span></button>
+        </div>
+        <div class="dots"><i class="on"></i><i></i></div>
+      </div>
+
+      <div class="card">
+        <div class="c-head">
+          <span class="c-title">常用</span>
+          <button class="c-more" data-unsupported="全部常用">全部
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+        <div class="apps" style="padding:.7rem .3rem .85rem">
+          <button class="app" data-nav="life" data-target>
+            <span class="app-ico" style="background:linear-gradient(145deg,#4AA2FF,#1677FF)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 2.5 5.5 13.2H10l-1 8.3L18 10.4h-4.6z"/></svg></span>
+            <span style="color:var(--blue);font-weight:600">生活缴费</span>
+          </button>
+          <button class="app" data-bill="ele">
+            <span class="app-ico" style="background:linear-gradient(145deg,#FFD666,#FAAD14)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2.2 5 13.4h5.2L9.3 21.8 18 10h-5.1l.1-7.8z"/></svg></span>
+            <span>电费</span>
+          </button>
+          <button class="app" data-bill="water">
+            <span class="app-ico" style="background:linear-gradient(145deg,#4DA3FF,#2E7DF7)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3s6 6.6 6 10.2A6 6 0 0 1 6 13.2C6 9.6 12 3 12 3z"/></svg></span>
+            <span>水费</span>
+          </button>
+          <button class="app" data-unsupported="市民中心">
+            <span class="app-ico" style="background:linear-gradient(145deg,#59B4FF,#2F86F0)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 9.5 12 4l8 5.5V20h-5v-5.5H9V20H4z"/></svg></span>
+            <span>市民中心</span>
+          </button>
+          <button class="app" data-unsupported="全部">
+            <span class="app-ico" style="background:#EDF0F5;color:#8A8F99"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="7" r="2"/><circle cx="12" cy="7" r="2"/><circle cx="18" cy="7" r="2"/><circle cx="6" cy="13" r="2"/><circle cx="12" cy="13" r="2"/><circle cx="18" cy="13" r="2"/></svg></span>
+            <span>全部</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="c-head">
+          <span class="c-title" style="font-size:.8rem">最近消息</span>
+          <button class="unread" data-unsupported="消息列表"><b>117</b>条新消息<i></i>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+        <div class="msg-row">
+          <span class="msg-ico" style="background:linear-gradient(145deg,#6FA8FF,#2E6FE0)"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="5.5" width="18" height="13" rx="2"/></svg></span>
+          <div class="msg-main">
+            <div class="msg-title">支付宝卡包</div>
+            <div class="msg-desc">8张券即将到期</div>
+          </div>
+          <span class="msg-time">3小时前</span>
+        </div>
+        <div class="msg-row">
+          <span class="msg-ico" style="background:linear-gradient(145deg,#7CD46A,#33A93C)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3c3.2 2.2 5 5.2 5 8.1a5 5 0 0 1-10 0C7 8.2 8.8 5.2 12 3z"/></svg></span>
+          <div class="msg-main">
+            <div class="msg-title">蚂蚁森林</div>
+            <div class="msg-desc">你的20g能量成熟了，领5-20g能量</div>
+          </div>
+          <span class="msg-time">3小时前</span>
+        </div>
+      </div>
+
+      <div class="rec-tabs">
+        <div class="rec-tab on">为你推荐</div>
+        <div class="rec-tab" data-unsupported="闪购外卖">闪购外卖</div>
+      </div>
+      <div class="promo" data-unsupported="学生模式">
+        <div class="promo-dots"><i class="on"></i><i></i></div>
+        <div class="promo-title">开启学生模式享专属特权</div>
+        <div class="promo-sub">校园生活一站搞定，学生特权乐享不停</div>
+      </div>
+      <div style="height:.9rem"></div>
+    </div>
+
+    <nav class="tabbar">
+      <button class="tab-fab"><span class="fab">支</span></button>
+      <button class="tab" data-unsupported="理财"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg><span>理财</span></button>
+      <button class="tab" data-unsupported="消息">
+        <span class="tab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8A2.5 2.5 0 0 1 17.5 17H9l-5 3.5V6.5z"/></svg><i class="tab-badge">10</i></span>
+        <span>消息</span>
+      </button>
+      <button class="tab" data-unsupported="我的"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg><span>我的</span></button>
+    </nav>
+  </section>
+
+  <!-- ============================ 生活缴费 ============================ -->
+  <section class="page" id="page-life">
+    <div class="status white">
+      <span class="st-time" id="clock2">22:09</span>
+      <span class="st-right"><span class="bars"><i></i><i></i><i></i><i></i></span><span class="st-net">5G</span><span class="st-pct">78%</span><span class="batt"><b></b></span></span>
+    </div>
+    <div class="life-top">
+      <div class="life-nav">
+        <button class="nav-back" data-back aria-label="返回">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <div style="display:flex;align-items:center;gap:.15rem">
+          <button class="nav-link" data-unsupported="缴费记录">记</button>
+          <button class="nav-link" data-unsupported="在线客服">客</button>
+        </div>
+      </div>
+      <div class="life-title">生活缴费</div>
+      <div class="life-sub">2亿+家庭的选择</div>
+    </div>
+
+    <div class="scroll">
+      <div class="life-card">
+        <div class="addcard">
+          <span class="ac-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="M11 8.2v5.6M8.2 11h5.6M20 20l-3.6-3.6"/></svg></span>
+          <div class="ac-main">
+            <div class="ac-t">一键查缴水电燃</div>
+            <div class="ac-s">免填户号，官方服务</div>
+          </div>
+          <button class="btn-mini" data-unsupported="一键查询">立即查询</button>
+        </div>
+        <div class="bill-tiles">
+          <button class="tile blue" data-bill="ele"><svg viewBox="0 0 24 24" fill="currentColor" style="color:#FAAD14"><path d="M13 2.2 5 13.4h5.2L9.3 21.8 18 10h-5.1l.1-7.8z"/></svg><span>电费</span></button>
+          <button class="tile blue" data-bill="water"><svg viewBox="0 0 24 24" fill="currentColor" style="color:#2E7DF7"><path d="M12 3s6 6.6 6 10.2A6 6 0 0 1 6 13.2C6 9.6 12 3 12 3z"/></svg><span>水费</span></button>
+          <button class="tile" data-unsupported="燃气费"><svg viewBox="0 0 24 24" fill="currentColor" style="color:#FF7A45"><path d="M12 2.4c2.7 3.8 4.6 6 4.6 8.9a4.6 4.6 0 0 1-9.2 0c0-1.2.5-2.2 1.3-3.3.7 1 1.5 1.5 2.3 1.5 1 0 1.6-.8 1.6-1.9 0-1.2-.6-2.4-2.6-5.2z"/></svg><span>燃气费</span></button>
+          <button class="tile" data-unsupported="拍照识别"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:#4DA3FF" stroke-linecap="round"><rect x="3" y="7" width="18" height="13" rx="2.4"/><circle cx="12" cy="13.5" r="3.2"/><path d="M8.5 7l1.2-2.4h4.6L15.5 7"/></svg><span>拍照识别</span></button>
+        </div>
+      </div>
+
+      <div class="other-card">
+        <div class="c-head" style="padding:0">
+          <span class="c-title">其他缴费</span>
+          <button class="c-more" data-unsupported="展开全部">展开全部
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 9l7 7 7-7"/></svg>
+          </button>
+        </div>
+        <div class="other-grid">
+          <button class="tile" data-unsupported="有线电视"><svg viewBox="0 0 24 24" fill="currentColor" style="color:#2C82EE"><rect x="3" y="6" width="18" height="12" rx="2"/></svg><span>有线电视</span></button>
+          <button class="tile" data-unsupported="宽带"><svg viewBox="0 0 24 24" fill="currentColor" style="color:#FAAD14"><rect x="4" y="9" width="16" height="9" rx="1.6"/><path d="M8 9V6M12 9V5M16 9V6"/></svg><span>宽带</span></button>
+          <button class="tile" data-unsupported="手机"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:#FF7A2F" stroke-linecap="round"><rect x="7" y="2.6" width="10" height="18.8" rx="2.2"/><path d="M10.6 5.4h2.8"/></svg><span>手机</span></button>
+          <button class="tile" data-unsupported="固话"><svg viewBox="0 0 24 24" fill="currentColor" style="color:#4DA3FF"><path d="M6 3.4 9.4 6a1.6 1.6 0 0 1 .3 2l-1 1.5c1 2 2.7 3.7 4.7 4.7l1.5-1a1.6 1.6 0 0 1 2 .3L19.5 17a1.6 1.6 0 0 1-.5 2.4c-5.4 2.4-14-6.2-11.6-11.6A1.6 1.6 0 0 1 6 3.4z"/></svg><span>固话</span></button>
+        </div>
+      </div>
+
+      <div class="duo">
+        <button class="duo-card" data-unsupported="自动缴费">
+          <span class="duo-ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.6 4.5 5.4v6.2c0 4.4 3.1 8.1 7.5 9.8 4.4-1.7 7.5-5.4 7.5-9.8V5.4z"/></svg></span>
+          <div><div class="duo-t">自动缴费</div><div class="duo-s">自动缴费开通及管理</div></div>
+        </button>
+        <button class="duo-card" data-unsupported="用能明细">
+          <span class="duo-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 18V8M9 18v-6M14 18v-9M19 18v-4"/></svg></span>
+          <div><div class="duo-t">用能明细</div><div class="duo-s">电水燃账单明细</div></div>
+        </button>
+      </div>
+
+      <div class="c-head" style="padding:.9rem .9rem .1rem">
+        <span class="c-title">本月待缴</span>
+        <button class="c-more" data-nav="bill">账单明细
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+      <div class="rows" id="life-rows"></div>
+
+      <div class="total-bar">
+        <span class="tb-label">应付合计</span>
+        <span class="tb-val"><small>¥</small><span id="life-total">0.00</span></span>
+      </div>
+      <div style="height:.5rem"></div>
+    </div>
+
+    <nav class="tabbar">
+      <button class="tab on"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3L3 10.4V21h6v-6h6v6h6V10.4z"/></svg><span>首页</span></button>
+      <button class="tab" data-unsupported="好家缴费金"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.6v8.8M9.4 10.4h5.2M9.4 13.6h5.2"/></svg><span>好家缴费金</span></button>
+      <button class="tab" data-unsupported="生活资讯"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4.5" width="16" height="15" rx="2"/><path d="M8 9h8M8 12.5h8M8 16h5"/></svg><span>生活资讯</span></button>
+    </nav>
+  </section>
+
+  <!-- ============================ 缴费（电费 / 水费共用一页） ============================ -->
+  <section class="page" id="page-pay">
+    <div class="status white">
+      <span class="st-time">22:09</span>
+      <span class="st-right"><span class="bars"><i></i><i></i><i></i><i></i></span><span class="st-net">5G</span><span class="st-pct">78%</span><span class="batt"><b></b></span></span>
+    </div>
+    <div class="nav">
+      <button class="nav-back" data-back aria-label="返回">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <h1 id="pay-title">电费</h1>
+      <div class="nav-right"><button class="nav-link" data-unsupported="切换户号">户</button></div>
+    </div>
+
+    <div class="scroll">
+      <div class="rows" style="margin-top:.75rem">
+        <div class="row stat"><span class="r-label">缴费单位</span><span class="r-val" id="pay-org">国网福建省电力有限公司</span></div>
+        <div class="row stat"><span class="r-label">缴费户号</span><span class="r-val" id="pay-acct">3308 **** 6621</span></div>
+        <div class="row stat"><span class="r-label">户名</span><span class="r-val">张*明</span></div>
+      </div>
+
+      <div class="ele-hero">
+        <span class="eh-tag">自动计算</span>
+        <div class="eh-label" id="pay-label">本次电费应缴金额</div>
+        <div class="eh-amount"><span class="cur">¥</span><span class="num" id="pay-total">0.00</span></div>
+        <div class="eh-break" id="pay-break">电费 128 度 · 2026-10</div>
+      </div>
+
+      <div class="field-block">
+        <div class="fb-label">
+          <span>缴费金额（元）</span>
+          <button class="fb-edit" id="btn-edit-amount">修改金额</button>
+        </div>
+        <div class="field" id="amt-field">
+          <span class="fh-cur">¥</span>
+          <input id="amt-input" type="text" inputmode="decimal" readonly value="0.00" aria-label="缴费金额">
+        </div>
+        <div class="field-hint">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8.2v.01M12 11v5"/></svg>
+          已按本月账单自动计算，可点「修改金额」调整
+        </div>
+        <div class="field-err" id="amt-err">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.4v.01"/></svg>
+          <span id="amt-err-text">请输入正确的缴费金额</span>
+        </div>
+      </div>
+      <div style="height:.5rem"></div>
+    </div>
+
+    <div class="foot">
+      <label class="agree" id="agree-row">
+        <span class="cbox on" id="agree-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span>
+        <span>已阅读并同意<b>《生活缴费服务协议》</b>与<b>《代扣协议》</b></span>
+      </label>
+      <button class="btn-primary" id="btn-pay" data-target>立即缴费</button>
+    </div>
+  </section>
+
+  <!-- ============================ 账单 ============================ -->
+  <section class="page" id="page-bill">
+    <div class="status white">
+      <span class="st-time">22:09</span>
+      <span class="st-right"><span class="bars"><i></i><i></i><i></i><i></i></span><span class="st-net">5G</span><span class="st-pct">78%</span><span class="batt"><b></b></span></span>
+    </div>
+    <div class="nav">
+      <button class="nav-back" data-back aria-label="返回">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <h1>账单</h1>
+      <div class="nav-right"><button class="nav-link" data-unsupported="分享账单">分</button></div>
+    </div>
+
+    <div class="scroll">
+      <div class="bill-head">
+        <div class="bh-top"><span class="bh-type" id="bill-type">生活缴费 · 待支付</span><span class="bh-status" id="bill-status">未缴费</span></div>
+        <div class="bh-amount"><small>¥</small><span id="bill-total">0.00</span></div>
+        <div class="bh-meta">账期 2026-10 · 共 <span id="bill-count">4</span> 笔待缴</div>
+      </div>
+
+      <div class="rows" id="bill-rows"></div>
+
+      <div class="rows" style="margin-top:.75rem">
+        <div class="row stat"><span class="r-label">缴费户号</span><span class="r-val">3308 **** 6621</span></div>
+        <div class="row stat"><span class="r-label">户名</span><span class="r-val">张*明</span></div>
+        <div class="row stat"><span class="r-label">出账日期</span><span class="r-val">2026-11-01</span></div>
+        <div class="row stat"><span class="r-label">缴费截止</span><span class="r-val">2026-11-30</span></div>
+      </div>
+      <div style="height:.75rem"></div>
+    </div>
+
+    <div class="foot">
+      <button class="btn-primary" data-back data-target>返回</button>
+    </div>
+  </section>
+
+  <!-- ============================ 完成 ============================ -->
+  <section class="page" id="page-done">
+    <div class="status white">
+      <span class="st-time">22:09</span>
+      <span class="st-right"><span class="bars"><i></i><i></i><i></i><i></i></span><span class="st-net">5G</span><span class="st-pct">78%</span><span class="batt"><b></b></span></span>
+    </div>
+    <div class="nav">
+      <h1>缴费结果</h1>
+      <div class="nav-right"><button class="nav-link" data-unsupported="缴费记录">记</button></div>
+    </div>
+
+    <div class="done-wrap">
+      <div class="done-circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.6l5 5L19.5 7"/></svg></div>
+      <div class="done-title">缴费成功</div>
+      <div class="done-amount"><span id="done-amount">0.00</span><span style="font-size:.95rem;font-weight:600;margin-left:.12rem">元</span></div>
+      <div class="done-meta" id="done-meta">支付方式：余额宝<br>缴费户号：3308 **** 6621</div>
+      <div class="done-btns">
+        <button class="btn-primary ghost" id="btn-done-bill">查看账单</button>
+        <button class="btn-primary" id="btn-done-home" data-target>完成</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ 全部缴清庆祝 ============================ -->
+  <section class="page" id="page-congrats">
+    <div class="status white">
+      <span class="st-time">22:09</span>
+      <span class="st-right"><span class="bars"><i></i><i></i><i></i><i></i></span><span class="st-net">5G</span><span class="st-pct">78%</span><span class="batt"><b></b></span></span>
+    </div>
+    <div class="nav">
+      <h1>全部缴清</h1>
+    </div>
+
+    <div class="cong-wrap">
+      <div class="cong-title">恭喜您！<br>水电费都缴纳成功！</div>
+      <div class="cong-art">
+        <div class="cong-sticker">
+          <span class="main">🥳</span>
+          <span class="s s1">🎉</span>
+          <span class="s s2">🎊</span>
+          <span class="s s3">🎈</span>
+          <span class="s s4">✨</span>
+        </div>
+      </div>
+      <div class="done-btns">
+        <button class="btn-primary ghost" id="btn-restart">再来一次</button>
+        <a class="btn-primary" id="btn-home" href="./index.html" style="display:grid;place-items:center;text-decoration:none">回到首页</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ 电子账单弹层 ============================ -->
+  <div class="sheet" id="sheet">
+    <div class="sheet-mask" data-close-sheet></div>
+    <div class="sheet-panel">
+      <div class="sheet-head"><h2>电子账单</h2><button class="sheet-close" data-close-sheet aria-label="关闭"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="sheet-body" id="sheet-body"></div>
+      <div class="sheet-foot"><button class="btn-primary" id="btn-sheet-paid">确认并完成</button></div>
+    </div>
+  </div>
+
+  <!-- ============================ 密码验证弹层 ============================ -->
+  <div class="pwd" id="pwd" aria-hidden="true">
+    <div class="pwd-body">
+      <div class="pwd-panel">
+        <div class="pwd-title">支付密码验证</div>
+        <div class="pwd-sub">为保障资金安全，本次支付需输入支付密码</div>
+        <div class="pwd-dots" id="pwd-dots">
+          <i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i><i class="d"></i>
+        </div>
+        <div class="pwd-hint">测试密码为 123456</div>
+        <div class="pwd-err" id="pwd-err">密码错误，请重新输入</div>
+        <div class="pwd-btns">
+          <button class="pwd-cancel" id="pwd-cancel">取消验证</button>
+          <button class="pwd-ok" id="pwd-ok">确认支付</button>
+        </div>
+      </div>
+    </div>
+    <div class="keypad" id="keypad">
+      <button class="kp" data-k="1">1</button>
+      <button class="kp" data-k="2">2</button>
+      <button class="kp" data-k="3">3</button>
+      <button class="kp" data-k="4">4</button>
+      <button class="kp" data-k="5">5</button>
+      <button class="kp" data-k="6">6</button>
+      <button class="kp" data-k="7">7</button>
+      <button class="kp" data-k="8">8</button>
+      <button class="kp" data-k="9">9</button>
+      <button class="kp blank" tabindex="-1" aria-hidden="true"></button>
+      <button class="kp" data-k="0">0</button>
+      <button class="kp" data-k="back" aria-label="删除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9L2.8 12.4a.6.6 0 0 1 0-.8z"/><path d="M13 9.5l5 5M18 9.5l-5 5"/></svg></button>
+    </div>
+  </div>
+
+  <!-- ============================ 人脸支付弹层 ============================ -->
+  <div class="face" id="face" aria-hidden="true">
+    <div class="face-panel" id="face-panel">
+      <div class="face-guide" id="face-guide"></div>
+      <div class="face-title">人脸支付</div>
+      <div class="face-sub" id="face-sub">请将面部对准圆框，保持光线充足</div>
+      <div class="face-stage scanning" id="face-stage">
+        <span class="face-ring"></span>
+        <div class="face-mask">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="9" r="4.6"/>
+            <path d="M4.4 20.2c1.3-3.2 4.1-4.9 7.6-4.9s6.3 1.7 7.6 4.9"/>
+            <path d="M10.2 9.1v.01M13.8 9.1v.01" stroke-width="2.2"/>
+            <path d="M10.4 11.4c.9.7 2.3.7 3.2 0"/>
+          </svg>
+          <span class="face-scan"></span>
+        </div>
+        <span class="face-badge" id="face-badge"></span>
+      </div>
+      <div class="face-amount" id="face-amount">¥0.00</div>
+      <div class="face-state" id="face-state">正在识别人脸…</div>
+      <div class="face-btns">
+        <button class="pwd-cancel" id="face-cancel">取消</button>
+        <button class="pwd-ok" id="face-retry" style="display:none">重新识别</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 原型辅助按钮 -->
+  <div class="proto">
+    <button id="btn-size" aria-label="切换大字体">Aa 大字体</button>
+  </div>
+
+  <div class="intro-shield" id="intro-shield"></div>
+  <div class="intro-unlock" id="intro-unlock">
+    <div class="unlock-ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/><path d="M14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg></div>
+    <div class="unlock-title">点击屏幕开始教学</div>
+    <div class="unlock-sub">点一下屏幕任意位置，就能听到讲解声音</div>
+  </div>
+  <div class="mask" id="mask"><i class="m-top"></i><i class="m-bottom"></i><i class="m-left"></i><i class="m-right"></i></div>
+  <div class="step-bar" id="step-bar"></div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  /* ======================= 数据（唯一数据源） ======================= */
+  var BILLS = [
+    { key:'water', name:'水费',     note:'8 吨 · 2026-10',  amount:28.50,  c1:'#4DA3FF', c2:'#2E7DF7', glyph:'droplet',
+      org:'福州市自来水有限公司',   acct:'3308 **** 2207' },
+    { key:'gas',   name:'燃气费',   note:'12 立方 · 2026-10', amount:46.00,  c1:'#FFB37A', c2:'#FF7A45', glyph:'flame',
+      org:'福州华润燃气有限公司',   acct:'3308 **** 8834' },
+    { key:'bb',    name:'固话宽带', note:'包月 · 2026-10',   amount:59.00,  c1:'#66DCD6', c2:'#13A8A8', glyph:'wifi',
+      org:'中国电信福州分公司',     acct:'0591 **** 7788' },
+    { key:'ele',   name:'电费',     note:'128 度 · 2026-10',  amount:125.00, c1:'#FFD666', c2:'#FAAD14', glyph:'bolt',
+      org:'国网福建省电力有限公司', acct:'3308 **** 6621' }
+  ];
+  var GLYPH = {
+    droplet:'<path d="M12 3s6 6.6 6 10.2A6 6 0 0 1 6 13.2C6 9.6 12 3 12 3z"/>',
+    flame:'<path d="M12 2.4c2.7 3.8 4.6 6 4.6 8.9a4.6 4.6 0 0 1-9.2 0c0-1.2.5-2.2 1.3-3.3.7 1 1.5 1.5 2.3 1.5 1 0 1.6-.8 1.6-1.9 0-1.2-.6-2.4-2.6-5.2z"/>',
+    wifi:'<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4.5 11.5a13 13 0 0 1 15 0"/><path d="M8 15.2a8 8 0 0 1 8 0"/><circle cx="12" cy="19" r="1.1" fill="currentColor" stroke="none"/></g>',
+    bolt:'<path d="M13 2.2 5 13.4h5.2L9.3 21.8 18 10h-5.1l.1-7.8z"/>'
+  };
+  function iconHtml(b, cls){
+    return '<span class="'+(cls||'r-ico')+'" style="background:linear-gradient(145deg,'+b.c1+','+b.c2+')">'+
+           '<svg viewBox="0 0 24 24" fill="currentColor">'+GLYPH[b.glyph]+'</svg></span>';
+  }
+  function money(n){ return (Math.round(n*100)/100).toFixed(2); }
+  function totalOf(list){ return list.reduce(function(s,b){ return s + b.amount; }, 0); }
+
+  var BILL_MAP = {};
+  BILLS.forEach(function(b){ BILL_MAP[b.key] = b; });
+  /* 当前支持的线上缴费项：水费与电费 */
+  var PAYABLE = { water:true, ele:true };
+  function currentBill(){ return BILL_MAP[state.billKey] || BILL_MAP.ele; }
+
+  /* ======================= 状态 ======================= */
+  var state = { stack:['home'], current:'home', paid:0, paidKeys:{}, editable:false, agree:true, billKey:'ele', lastPaid:null };
+  var PAGES  = ['home','life','pay','bill','done','congrats'];
+  var TITLES = { home:'支付宝', life:'生活缴费', pay:'缴费', bill:'账单', done:'缴费结果', congrats:'全部缴清' };
+
+  var $  = function(s,r){ return (r||document).querySelector(s); };
+  var $$ = function(s,r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); };
+
+  /* ======================= 渲染 ======================= */
+  function renderLifeRows(){
+    var box = $('#life-rows'); if(!box) return;
+    box.innerHTML = BILLS.map(function(b){
+      return '<button class="row" data-bill="'+b.key+'">'+iconHtml(b)+
+        '<span class="r-main"><span class="r-name">'+b.name+'</span><span class="r-sub">'+b.note+'</span></span>'+
+        '<span class="r-amt">¥'+money(b.amount)+'</span>'+
+        '<svg class="r-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg></button>';
+    }).join('');
+    $('#life-total').textContent = money(totalOf(BILLS));
+  }
+  /* 缴费页：电费 / 水费共用，内容由 state.billKey 驱动 */
+  function renderPay(){
+    var b = currentBill();
+    $('#pay-title').textContent = b.name;
+    $('#pay-org').textContent = b.org;
+    $('#pay-acct').textContent = b.acct;
+    $('#pay-total').textContent = money(b.amount);
+    $('#pay-break').textContent = b.name + ' ' + b.note;
+    $('#pay-label').textContent = '本次' + b.name + '应缴金额';
+    $('#btn-edit-amount').textContent = state.editable ? '恢复自动' : '修改金额';
+    var input = $('#amt-input');
+    if(!state.editable){ input.value = money(b.amount); }
+  }
+  function renderBill(){
+    var items = BILLS.filter(function(b){ return PAYABLE[b.key]; });
+    var unpaid = items.filter(function(b){ return !state.paidKeys[b.key]; });
+    var t = totalOf(unpaid);
+    $('#bill-total').textContent = money(t);
+    $('#bill-count').textContent = unpaid.length;
+    $('#bill-type').textContent = unpaid.length ? '生活缴费 · 待支付' : '生活缴费 · 已缴清';
+    var st = $('#bill-status');
+    st.textContent = unpaid.length ? '未缴费' : '已缴清';
+    st.classList.toggle('ok', !unpaid.length);
+    $('#bill-rows').innerHTML = items.map(function(b){
+      var paid = !!state.paidKeys[b.key];
+      return '<div class="row">'+iconHtml(b)+
+        '<span class="r-main"><span class="r-name">'+b.name+'</span><span class="r-sub">'+b.note+'</span></span>'+
+        (paid ? '<span class="r-amt paid">已缴纳</span>' : '<span class="r-amt">¥'+money(b.amount)+'</span>')+'</div>';
+    }).join('') +
+    '<div class="row stat" style="background:#FAFBFC"><span class="r-label" style="font-weight:600;color:#1A1A1A">应缴合计</span>'+
+    '<span class="r-val" style="font-size:1.0625rem;font-weight:700;color:var(--blue)">¥'+money(t)+'</span></div>';
+  }
+  function openSheet(){
+    var t = totalOf(BILLS);
+    $('#sheet-body').innerHTML =
+      '<div class="d-row"><span class="dk">缴费类型</span><span class="dv">生活缴费（水/电/燃气/宽带）</span></div>' +
+      '<div class="d-row"><span class="dk">缴费笔数</span><span class="dv">' + BILLS.length + ' 笔</span></div>' +
+      '<div class="d-row"><span class="dk">户名</span><span class="dv">张*明</span></div>' +
+      '<div class="d-row"><span class="dk">账期</span><span class="dv">2026-10</span></div>' +
+      '<div class="d-row"><span class="dk">出账日期</span><span class="dv">2026-11-01</span></div>' +
+      '<div class="d-group">费用明细</div>' +
+      BILLS.map(function(b){
+        return '<div class="d-row"><span class="dk">'+b.name+'　<span style="color:#BBB">'+b.note+'</span></span>'+
+               '<span class="dv">¥'+money(b.amount)+'</span></div>';
+      }).join('') +
+      '<div class="d-row sum"><span class="dk">应缴合计</span><span class="dv">¥'+money(t)+'</span></div>' +
+      '<div class="d-row"><span class="dk">缴费状态</span><span class="dv" style="color:var(--orange)">待支付</span></div>';
+    $('#sheet').classList.add('open');
+  }
+  function closeSheet(){ $('#sheet').classList.remove('open'); }
+
+  /* ======================= 缴费步骤引导（先电费，后水费） ======================= */
+  var STEPS = ['ele', 'water'];
+  function nextStepKey(){
+    for(var i = 0; i < STEPS.length; i++){
+      if(!state.paidKeys[STEPS[i]]) return STEPS[i];
+    }
+    return null;
+  }
+  function markDot(host, inline){
+    if(!host) return;
+    var d = document.createElement('i');
+    d.className = 'step-dot' + (inline ? '' : ' dot-pin');
+    host.appendChild(d);
+  }
+  /* 红色小点 + 红框：电费未缴指向电费，电费缴清后指向水费；已缴清的由遮罩自然蒙灰，底部提示条同步显示 */
+  function renderStep(){
+    $$('.step-dot, .step-ring').forEach(function(m){ m.remove(); });
+    var key = nextStepKey();
+    if(!key){ renderStepBar(); return; }
+    markDot($('#page-home [data-bill="' + key + '"] .app-ico'));
+    var tile = $('#page-life .bill-tiles [data-bill="' + key + '"]');
+    markDot(tile);
+    if(tile){ var ring = document.createElement('span'); ring.className = 'step-ring'; tile.appendChild(ring); }
+    markDot($('#life-rows [data-bill="' + key + '"] .r-name'), true);
+    renderStepBar();
+  }
+  /* 底部步骤提示条：缴费页按当前账单显示，其余页面按待缴进度显示 */
+  function renderStepBar(route){
+    var bar = $('#step-bar'); if(!bar) return;
+    var done = false, txt;
+    if(route && route.bill){
+      txt = route.bill === 'water' ? '第二步，再缴水费' : '第一步，先缴电费';
+    } else {
+      var key = nextStepKey();
+      if(key){ txt = key === 'water' ? '第二步，再缴水费' : '第一步，先缴电费'; }
+      else { txt = '电费、水费已缴清'; done = true; }
+    }
+    bar.className = 'step-bar' + (done ? ' done' : '');
+    bar.innerHTML = '<i class="step-dot' + (done ? ' done' : '') + '"></i>' + txt;
+  }
+  /* 步骤条悬浮于当前页底栏上方；无底栏的页面隐藏 */
+  function placeStepBar(page){
+    var bar = $('#step-bar'); if(!bar) return;
+    var bottom = page ? page.querySelector('.tabbar, .foot') : null;
+    if(bottom){
+      bar.classList.add('show');
+      bar.style.bottom = (bottom.offsetHeight + .4) + 'px';
+    } else {
+      bar.classList.remove('show');
+    }
+  }
+  /* 重算底部步骤条位置与引导遮罩（页面切换或字号变化后调用） */
+  function refreshOverlays(){
+    var page = document.getElementById('page-' + routeOf(state.current).page);
+    placeStepBar(page);
+    applyMask(page);
+  }
+  /* 引导遮罩：只允许点击红圈目标（首页=生活缴费，缴费页=立即缴费，生活缴费页=当前步骤账单） */
+  var maskPrev = null;
+  function applyMask(page){
+    var mask = $('#mask'); if(!mask) return;
+    var target = null;
+    if(page){
+      if(page.id === 'page-home' || page.id === 'page-pay'){
+        target = $('[data-target]', page);
+      } else if(page.id === 'page-life'){
+        var ring = $('.step-ring', page);
+        target = ring ? ring.parentElement : null;
+      }
+    }
+    if(maskPrev && maskPrev !== target) maskPrev.style.zIndex = '';
+    maskPrev = target;
+    if(!target){ mask.classList.remove('on'); return; }
+    mask.classList.add('on');
+    var cs = getComputedStyle(target);
+    if(cs.position === 'static') target.style.position = 'relative';
+    target.style.zIndex = '61';
+    var pr = $('#phone').getBoundingClientRect();
+    var r = target.getBoundingClientRect();
+    var t = Math.max(0, r.top - pr.top);
+    var b = Math.max(0, pr.bottom - r.bottom);
+    var l = Math.max(0, r.left - pr.left);
+    var rr = Math.max(0, pr.right - r.right);
+    var midH = pr.height - t - b;
+    $('.m-top', mask).style.height = t + 'px';
+    $('.m-bottom', mask).style.top = (t + midH) + 'px';
+    var ml = $('.m-left', mask), mr = $('.m-right', mask);
+    ml.style.top = t + 'px';
+    ml.style.height = midH + 'px';
+    ml.style.width = l + 'px';
+    mr.style.top = t + 'px';
+    mr.style.height = midH + 'px';
+    mr.style.width = rr + 'px';
+  }
+
+  /* ======================= 红圈 / Toast / 错误反馈 ======================= */
+  function clearRings(){ $$('.focus-ring').forEach(function(r){ r.remove(); }); }
+  function addRing(el){
+    if(!el) return;
+    clearRings();
+    var cs = getComputedStyle(el);
+    if(cs.position === 'static') el.style.position = 'relative';
+    var ring = document.createElement('span');
+    ring.className = 'focus-ring';
+    if(parseFloat(cs.borderRadius) >= 40 || el.dataset.round === '1') ring.classList.add('round');
+    el.appendChild(ring);
+    return ring;
+  }
+  var toastTimer = null;
+  function toast(msg, kind){
+    var el = $('#toast');
+    el.textContent = msg;
+    el.className = 'toast show' + (kind === 'err' ? ' err' : kind === 'ok' ? ' ok' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ el.className = 'toast'; }, 2000);
+  }
+  function errorFeedback(target, msg){
+    if(target){
+      target.classList.remove('shake');
+      void target.offsetWidth;
+      target.classList.add('shake');
+      setTimeout(function(){ target.classList.remove('shake'); }, 460);
+    }
+    toast(msg || '操作失败，请重试', 'err');
+  }
+
+  /* ======================= 开场语音教学（第一步开始前） ======================= */
+                              var VOICE = {
+    intro: "audio/7ecf12b6c3c26b14fee7.wav",
+    step1: "audio/1bbaed63a4e7422a7f41.wav",
+    click: "audio/c4ac8959a14cfa02ffdd.wav",
+    step2: "audio/5cb6d49e942f07364d5f.wav",
+    step3: "audio/e106632365c35218f21b.wav",
+    step4: "audio/38286d5e61ee9ce8874b.wav",
+    water1: "audio/bc6d5c1fc386818fdf5a.wav",
+    water2: "audio/4bd3f994724ada9ad440.wav",
+    water3: "audio/65d0dcaffae918f4114f.wav",
+    face1: "audio/bfaa35bbee2b7681d42e.wav",
+    pwd1: "audio/6621150e116a7ec8d5fe.wav",
+    pwd2: "audio/658b4645510d5bddc91a.wav",
+    water4: "audio/00afb1b6da558b320ecd.wav",
+    cong1: "audio/16922011c722972ce6f2.wav"
+  };
+  const TAIGI_TRACKS = {"intro": ["audio/9ab5bf9c0f58a0461ff4.wav", 4194], "step1": ["audio/41f4dc4aad16b492fb28.wav", 2798], "click": ["audio/17931e971ab0ed69c9cf.wav", 6049], "step2": ["audio/001793cf4368d15aa27e.wav", 3343], "step3": ["audio/bac91b4c2350de2c97cd.wav", 3223], "step4": ["audio/535c3f4f5d9517151d9c.wav", 4381], "water1": ["audio/36813034badf5ac75f0b.wav", 2849], "water2": ["audio/858d4c44541aa29d0a4f.wav", 4347], "water3": ["audio/e4d2570975b915a1652c.wav", 3581], "face1": ["audio/54a36e4c3118edcadedb.wav", 4211], "pwd1": ["audio/15172be44f05c1706213.wav", 10015], "pwd2": ["audio/81dca3f967a5ab52b92e.wav", 5181], "water4": ["audio/17b8fa2e06954fe8dd29.wav", 5402], "cong1": ["audio/83da5478f0d5e1fcf227.wav", 11104]};
+  var alipayTaigi = false;
+  var cancelNarration = null;
+  try { alipayTaigi = localStorage.getItem('alipayTeachingLanguage') === 'taigi'; } catch(e){}
+  var languageButton = document.getElementById('alipay-language');
+  function updateLanguageButton(){
+    languageButton.textContent = alipayTaigi ? '播报：台语' : '播报：普通话';
+    languageButton.setAttribute('aria-pressed', String(alipayTaigi));
+  }
+  updateLanguageButton();
+  languageButton.addEventListener('click', function(){
+    alipayTaigi = !alipayTaigi;
+    try { localStorage.setItem('alipayTeachingLanguage', alipayTaigi ? 'taigi' : 'mandarin'); } catch(e){}
+    updateLanguageButton();
+  });
+
+  var introVoice = null;
+  function pickZhVoice(){
+    if(!('speechSynthesis' in window)) return null;
+    if(introVoice) return introVoice;
+    var vs = speechSynthesis.getVoices() || [];
+    /* 按温柔程度排序：晓晓/晓伊最柔和，其次慧慧、瑶瑶（含中英文命名兼容） */
+    var prefs = ['Xiaoxiao','晓晓','Xiaoyi','晓伊','Huihui','慧慧','Yaoyao','瑶瑶','Ting-Ting','Tingting','婷婷','Meijia','Mei-Jia','美佳'];
+    function find(preferLocal){
+      for(var p = 0; p < prefs.length; p++){
+        for(var i = 0; i < vs.length; i++){
+          if(/^zh/i.test(vs[i].lang) && vs[i].name.indexOf(prefs[p]) >= 0 && (!preferLocal || vs[i].localService !== false)){
+            return vs[i];
+          }
+        }
+      }
+      for(var j = 0; j < vs.length; j++){
+        if(/^zh/i.test(vs[j].lang) && (!preferLocal || vs[j].localService !== false)) return vs[j];
+      }
+      return null;
+    }
+    /* 优先离线语音，避免在线语音无网络时静默失败 */
+    introVoice = find(true) || find(false);
+    return introVoice;
+  }
+  /* 中等偏慢语速、温柔清晰女声 */
+  function speak(text, onEnd){
+    if(!('speechSynthesis' in window)){
+      setTimeout(onEnd || function(){}, Math.max(1500, text.length * 280));
+      return;
+    }
+    if(speechSynthesis.paused){ try{ speechSynthesis.resume(); }catch(e){} }
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = 'zh-CN';
+    u.rate = 0.85;
+    u.pitch = 1.15;
+    u.volume = 1;
+    var v = pickZhVoice();
+    if(v) u.voice = v;
+    var fired = false, guard = null;
+    function done(){
+      if(fired) return;
+      fired = true;
+      clearTimeout(guard);
+      if(onEnd) onEnd();
+    }
+    u.onend = done;
+    u.onerror = done;
+    /* 兜底：个别浏览器 TTS 静默失败不触发 onend，超时后照常进入下一步 */
+    guard = setTimeout(done, Math.max(3000, text.length * 420));
+    speechSynthesis.cancel();
+    setTimeout(function(){ speechSynthesis.speak(u); }, 80);
+  }
+  var introTimers = [];
+  var introActive = false;
+  var introEpoch = 0;
+  var waterRestoreDone = false;
+  function introShield(on){
+    var s = $('#intro-shield');
+    if(s) s.style.display = on ? 'block' : 'none';
+  }
+  var unlockCb = null;
+  function showUnlock(cb){
+    var el = $('#intro-unlock');
+    if(!el) return;
+    unlockCb = cb;
+    el.classList.add('show');
+  }
+  function hideUnlock(){
+    unlockCb = null;
+    var el = $('#intro-unlock');
+    if(el) el.classList.remove('show');
+  }
+  (function(){
+    var ul = $('#intro-unlock');
+    if(!ul) return;
+    ul.addEventListener('click', function(){
+      var cb = unlockCb;
+      hideUnlock();
+      if(cb) cb();
+    });
+  })();
+  function introLater(fn, ms){
+    introTimers.push(setTimeout(fn, ms));
+  }
+  function introStop(){
+    if (cancelNarration) cancelNarration();
+    introActive = false;
+    introEpoch++;
+    introTimers.forEach(clearTimeout);
+    introTimers = [];
+    if(introAudio){ try{ introAudio.pause(); }catch(e){} introAudio = null; }
+    if('speechSynthesis' in window) speechSynthesis.cancel();
+    introShield(false);
+    hideUnlock();
+  }
+  /* 手机/平板：浏览器对自动播放的拦截常常既不放行也不拒绝，只能靠"先点一下"解锁 */
+  var isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  var touchDevice = isMobileUA && (('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0);
+  var gestureSeen = false;
+  ['pointerdown','keydown','touchstart'].forEach(function(ev){
+    document.addEventListener(ev, function(){ gestureSeen = true; }, { capture:true, passive:true });
+  });
+  /* Edge 首帧 getVoices() 可能为空，此时直接播报会用默认英语语音导致无声；等语音列表就绪再开讲 */
+  var introAudio = null;
+  function introSay(key, text, after){
+    /* 优先播放内置晓晓录音（WAV 格式，所有手机/电脑浏览器都能解码）；自动播放被拦截时等用户点一下屏幕再播，仍失败才退回系统语音 */
+    if (cancelNarration) cancelNarration();
+    var track = alipayTaigi ? TAIGI_TRACKS[key] : null;
+    var src = track ? track[0] : VOICE[key];
+    if(src){
+      var a = null;
+      var fired = false, attempts = 0;
+      var audGuard = null;
+      var decodeCtx = null, waCtx = null, waBuf = null, waFail = false, waStarted = false;
+      var fbTimer = null;
+      function makeAudio(){
+        try{ if(a){ a.pause(); a.src = ''; } }catch(e){}
+        a = new Audio();
+        a.preload = 'auto';
+        a.src = src;
+        introAudio = a;
+        return a;
+      }
+      /* 手机上部分浏览器对 data 音频的 play() 既不报错也不出声，预先解码好 WAV，备用 WebAudio 播放 */
+      function decodeWa(){
+        if(waBuf || waFail || !(window.AudioContext || window.webkitAudioContext)) return;
+        try{
+          var actx = decodeCtx = new (window.AudioContext || window.webkitAudioContext)();
+          fetch(src).then(function(response){
+            if (!response.ok) throw new Error('Audio unavailable: ' + response.status);
+            return response.arrayBuffer();
+          }).then(function(bytes){ return actx.decodeAudioData(bytes); })
+            .then(function(buf){ waBuf = buf; }, function(){ waFail = true; });
+        }catch(e){ waFail = true; }
+      }
+      function startWa(){
+        if(fired || waStarted) return;
+        waStarted = true;
+        try{ if(a) a.pause(); }catch(e){}
+        var go = function(){
+          if(fired) return;
+          if(!waBuf){ useFallback(); return; }
+          try{
+            if(!waCtx) waCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if(waCtx.state === 'suspended') waCtx.resume();
+            var node = waCtx.createBufferSource();
+            node.buffer = waBuf;
+            node.connect(waCtx.destination);
+            node.onended = next;
+            node.start();
+          }catch(e){ useFallback(); }
+        };
+        if(waBuf){ go(); return; }
+        var waited = 0;
+        var iv = setInterval(function(){
+          waited += 200;
+          if(fired || waBuf || waFail || waited >= 3000){
+            clearInterval(iv);
+            if(!fired){ if(waBuf){ go(); } else { useFallback(); } }
+          }
+        }, 200);
+      }
+      function useFallback(){
+        if (track) next();
+        else speak(text, next);
+      }
+      function clean(){
+        clearTimeout(audGuard);
+        clearTimeout(fbTimer);
+        try { if(a) a.pause(); } catch(e){}
+        if (waCtx) waCtx.close().catch(function(){});
+        if (decodeCtx) decodeCtx.close().catch(function(){});
+        if(introAudio === a) introAudio = null;
+        hideUnlock();
+      }
+      function cancel(){
+        fired = true;
+        if (cancelNarration === cancel) {
+          cancelNarration = null;
+        }
+        if ('speechSynthesis' in window) speechSynthesis.cancel();
+        clean();
+      }
+      cancelNarration = cancel;
+      function next(){
+        if(fired) return;
+        cancel();
+        if(after) after();
+      }
+      function tryPlay(){
+        if(fired) return;
+        if(!a) makeAudio();
+        clearTimeout(audGuard);
+        clearTimeout(fbTimer);
+        audGuard = setTimeout(function(){ next(); }, Math.max(6000, text.length * 450, track ? track[1] + 2000 : 0));
+        a.onended = next;
+        a.onplaying = function(){ clearTimeout(fbTimer); };
+        a.onerror = function(){
+          if(fired) return;
+          if(touchDevice){ startWa(); return; }
+          useFallback();
+        };
+        var p = null;
+        try{ p = a.play(); }catch(e){ p = null; }
+        if(p && p.catch){
+          p.catch(function(){
+            if(fired) return;
+            clearTimeout(audGuard);
+            attempts++;
+            if(touchDevice){ startWa(); return; }
+            if(attempts >= 2){ useFallback(); return; }
+            showUnlock(function(){ tryPlay(); });
+          });
+        } else if(!p){
+          attempts++;
+          if(touchDevice){ startWa(); return; }
+          if(attempts >= 2){ useFallback(); return; }
+          showUnlock(function(){ tryPlay(); });
+        }
+        if(touchDevice && !waStarted){
+          /* 手机上 play() 返回的承诺可能永远悬置：静置 1 秒仍未出声就改走 WebAudio */
+          fbTimer = setTimeout(function(){ startWa(); }, 1000);
+        }
+      }
+      if(touchDevice){
+        decodeWa();
+        if(!gestureSeen){
+          showUnlock(function(){
+            try{
+              if(!waCtx) waCtx = new (window.AudioContext || window.webkitAudioContext)();
+              if(waCtx.state === 'suspended') waCtx.resume();
+            }catch(e){}
+            tryPlay();
+          });
+          return;
+        }
+        tryPlay();
+        return;
+      }
+      tryPlay();
+      return;
+    }
+    if(!('speechSynthesis' in window) || speechSynthesis.getVoices().length){
+      speak(text, after);
+      return;
+    }
+    var epoch = introEpoch;
+    var started = false;
+    function ready(){
+      if(started || !introActive || epoch !== introEpoch) return;
+      started = true;
+      speak(text, after);
+    }
+    if(speechSynthesis.addEventListener){
+      speechSynthesis.addEventListener('voiceschanged', ready);
+    }
+    introTimers.push(setTimeout(function(){
+      try{ speechSynthesis.removeEventListener('voiceschanged', ready); }catch(e){}
+      ready();
+    }, 1200));
+  }
+  function introShowFull(){
+    renderStep();
+    refreshOverlays();
+    var page = document.getElementById('page-' + routeOf(state.current).page);
+    var t = page ? $('[data-target]', page) : null;
+    if(t) addRing(t);
+    introShield(false);
+  }
+  /* 开场：清屏并拦截全部点击 → 播报开场白 → 恢复提示条 → 恢复蒙灰红圈，红圈内才可点击 */
+  function introStart(){
+    if(state.current !== 'home' || nextStepKey() !== 'ele' || introActive) return;
+    introActive = true;
+    introTimers = [];
+    if('speechSynthesis' in window) speechSynthesis.cancel();
+    introShield(true);
+    clearRings();
+    $$('.step-dot, .step-ring').forEach(function(m){ m.remove(); });
+    $('#mask').classList.remove('on');
+    $('#step-bar').className = 'step-bar';
+    introSay('intro', '现在，我们开始缴费教学。', function(){
+      if(!introActive) return;
+      introLater(function(){
+        if(!introActive) return;
+        renderStepBar();
+        placeStepBar(document.getElementById('page-home'));
+        introSay('step1', '第一步，先缴电费。', function(){
+          if(!introActive) return;
+          introLater(function(){
+            if(!introActive) return;
+            introShowFull();
+            introSay('click', '点击红圈内的生活缴费，进入缴费页面。', function(){
+              introActive = false;
+            });
+          }, 600);
+        });
+      }, 600);
+    });
+  }
+  /* 第二步（水费）：恢复链路与第一步相同，另加独立定时兜底——不依赖音频结束事件，说完 1 秒后必然恢复 */
+  function introStartWater(){
+    if(state.current !== 'home' || nextStepKey() !== 'water' || introActive) return;
+    introActive = true;
+    introTimers = [];
+    if('speechSynthesis' in window) speechSynthesis.cancel();
+    introShield(true);
+    clearRings();
+    $$('.step-dot, .step-ring').forEach(function(m){ if(!m.closest('#step-bar')) m.remove(); });
+    $('#mask').classList.remove('on');
+    waterRestoreDone = false;
+    function waterRestore(){
+      if(waterRestoreDone) return;
+      if(state.current !== 'home' || nextStepKey() !== 'water') return;
+      var au = introAudio;
+      if(au && !au.ended && !au.paused && (au.duration - au.currentTime) > 0.5){
+        /* 兜底到时语音还没播完：顺延到说完后 1 秒再恢复 */
+        setTimeout(waterRestore, (au.duration - au.currentTime + 1) * 1000);
+        return;
+      }
+      waterRestoreDone = true;
+      introShowFull();
+      introSay('click', '点击红圈内的生活缴费，进入缴费页面。', function(){
+        introActive = false;
+      });
+    }
+    introSay('water1', '第二步，再缴水费。', function(){
+      if(!introActive) return;
+      introLater(function(){
+        if(!introActive) return;
+        waterRestore();
+      }, 600);
+    });
+    /* 独立兜底定时器（不挂 introTimers，introStop 清不掉）：water1 约 2.8 秒，说完 1 秒后强制恢复 */
+    setTimeout(waterRestore, Math.max(3800, TAIGI_TRACKS.water1[1] + 1000));
+  }
+  if('speechSynthesis' in window){
+    speechSynthesis.onvoiceschanged = function(){ introVoice = null; pickZhVoice(); };
+    /* 部分浏览器首次发声需要用户交互，第一次点击/按键时预热语音引擎 */
+    ['pointerdown','keydown','touchstart'].forEach(function(ev){
+      document.addEventListener(ev, function(){
+        try{
+          speechSynthesis.resume();
+          speechSynthesis.getVoices();
+        }catch(e){}
+      }, { once:true, passive:true });
+    });
+  }
+
+  /* ======================= 路由 ======================= */
+  /* 路由 id：home / life / bill / done，以及 pay-{water|ele} */
+  function routeOf(id){
+    var m = /^pay-(\w+)$/.exec(id || '');
+    if(m && BILL_MAP[m[1]]) return { page:'pay', bill:m[1] };
+    return { page: PAGES.indexOf(id) >= 0 ? id : 'home', bill:null };
+  }
+  function routeIdOf(route){ return route.bill ? 'pay-' + route.bill : route.page; }
+  function titleOf(route){
+    return route.bill ? BILL_MAP[route.bill].name : TITLES[route.page];
+  }
+  function hashId(){
+    var h = (location.hash || '').replace(/^#\/?/, '');
+    return routeIdOf(routeOf(h));
+  }
+  function syncHash(id){
+    if(hashId() !== id){ location.hash = '#/' + id; }
+  }
+  function render(id){
+    var route = routeOf(id);
+    if(route.bill) state.billKey = route.bill;
+    state.current = routeIdOf(route);
+    $$('.page').forEach(function(p){ p.classList.toggle('active', p.id === 'page-' + route.page); });
+    document.title = '支付宝 · ' + titleOf(route);
+    var page = document.getElementById('page-' + route.page);
+    if(page){
+      var sc = $('.scroll', page);
+      if(sc) sc.scrollTop = 0;
+      var t = $('[data-target]', page);
+      if(t) addRing(t);
+    }
+    renderStepBar(route);
+    refreshOverlays();
+    if(route.page === 'pay') renderPay();
+    if(route.page === 'bill') renderBill();
+  }
+  function go(id){
+    if(introActive) introStop();
+    var route = routeOf(id);
+    var rid = routeIdOf(route);
+    if(state.stack[state.stack.length-1] !== rid) state.stack.push(rid);
+    syncHash(rid);
+    render(rid);
+    /* 电费教学：进入生活缴费页后播报下一步 */
+    if(route.page === 'life' && nextStepKey() === 'ele'){
+      introStop();
+      introSay('step2', '点击红圈内电费选项，缴纳电费。');
+    }
+    /* 水费教学：进入生活缴费页后播报下一步 */
+    if(route.page === 'life' && nextStepKey() === 'water'){
+      introStop();
+      introSay('water2', '点击红圈内水费选项，缴纳水费。');
+    }
+    /* 电费教学：进入缴费页后播报下一步 */
+    if(route.page === 'pay' && route.bill === 'ele' && nextStepKey() === 'ele'){
+      introStop();
+      introSay('step3', '点击立即缴费，完成电费缴纳。');
+    }
+    /* 水费教学：进入缴费页后播报下一步 */
+    if(route.page === 'pay' && route.bill === 'water' && nextStepKey() === 'water'){
+      introStop();
+      introSay('water3', '点击立即缴费，完成水费缴纳。');
+    }
+    /* 电费教学：进入缴费结果页后播报完成提示 */
+    if(route.page === 'done' && nextStepKey() === 'water'){
+      introStop();
+      introSay('step4', '电费缴纳成功！点击完成选项，进入下一步教学吧！');
+    }
+    /* 水费教学：水费缴纳成功进入结果页后播报结束提示 */
+    if(route.page === 'done' && state.lastPaid === 'water'){
+      introStop();
+      introSay('water4', '水费缴纳成功！点击完成选项，结束缴费教学吧！');
+    }
+    /* 全部缴清：进入庆祝页后播报结束语 */
+    if(route.page === 'congrats'){
+      introStop();
+      introSay('cong1', '恭喜您！全部费用缴纳成功！点击回到首页选择其他教学项目，也可以选择再来一次再次进行缴费教学。');
+    }
+  }
+  function back(){
+    if(state.stack.length < 2){ toast('已在首页'); return; }
+    if(introActive) introStop();
+    state.stack.pop();
+    var id = state.stack[state.stack.length - 1] || 'home';
+    syncHash(id);
+    render(id);
+  }
+  window.addEventListener('hashchange', function(){
+    var id = hashId();
+    if(id === state.current) return;
+    if(introActive) introStop();
+    state.stack = (id === 'home') ? ['home'] : ['home', id];
+    render(id);
+  });
+  /* ======================= 大字体 ======================= */
+  function toggleLarge(){
+    var on = !document.documentElement.classList.contains('large');
+    document.documentElement.classList.toggle('large', on);
+    $('#btn-size').classList.toggle('on', on);
+    try { localStorage.setItem('alipay_proto_large', on ? '1' : '0'); } catch(e){}
+    refreshOverlays();
+    toast(on ? '已切换为大字体（字号 +15%）' : '已恢复标准字号');
+  }
+
+  /* ======================= 金额校验 / 支付（水电共用） ======================= */
+  function syncEditable(){
+    var input = $('#amt-input');
+    var field = $('#amt-field');
+    input.readOnly = !state.editable;
+    field.classList.remove('err', 'ok');
+    $('#amt-err').classList.remove('show');
+    $('#btn-edit-amount').textContent = state.editable ? '恢复自动' : '修改金额';
+    if(!state.editable){ input.value = money(currentBill().amount); }
+    else { input.focus(); input.select && input.select(); }
+  }
+  function showFieldError(msg){
+    var field = $('#amt-field');
+    field.classList.add('err');
+    $('#amt-err-text').textContent = msg;
+    $('#amt-err').classList.add('show');
+    errorFeedback(field, msg);
+  }
+  function validateAmount(){
+    var b = currentBill();
+    var raw = ($('#amt-input').value || '').trim();
+    if(!raw) return { ok:false, msg:'请输入缴费金额' };
+    if(!/^\d+(\.\d{1,2})?$/.test(raw)) return { ok:false, msg:'金额格式不正确，最多两位小数' };
+    var n = parseFloat(raw);
+    if(!(n > 0)) return { ok:false, msg:'缴费金额必须大于 0 元' };
+    if(n > 5000) return { ok:false, msg:'单笔缴费金额不能超过 5000 元' };
+    if(n > b.amount) return { ok:false, msg:'缴费金额不能超过' + b.name + '应缴金额 ¥' + money(b.amount) };
+    return { ok:true, value:n, remaining: b.amount - n };
+  }
+  /* 真正完成单笔缴费：写状态 + 渲染结果页 */
+  function finishPay(b, amount, verify){
+    state.paid = amount;
+    state.paidKeys[b.key] = true;
+    state.lastPaid = b.key;
+    renderStep();
+    var now = new Date();
+    var pad = function(x){ return (x < 10 ? '0' : '') + x; };
+    $('#done-amount').textContent = money(amount);
+    $('#done-meta').innerHTML = '缴费类型：' + b.name + '<br>支付方式：余额宝<br>验证方式：' + (verify || '密码验证') + '<br>缴费户号：' + b.acct + '<br>缴费时间：' +
+      now.getFullYear() + '-' + pad(now.getMonth()+1) + '-' + pad(now.getDate()) + ' ' +
+      pad(now.getHours()) + ':' + pad(now.getMinutes());
+    $('#amt-field').classList.remove('err');
+    $('#amt-err').classList.remove('show');
+    go('done');
+  }
+  function doPay(){
+    if(!state.agree){
+      errorFeedback($('#agree-row'), '请先阅读并同意《生活缴费服务协议》');
+      return;
+    }
+    var b = currentBill();
+    var v = validateAmount();
+    if(!v.ok){ showFieldError(v.msg); return; }
+    if($('#pwd').classList.contains('open') || $('#face').classList.contains('open')) return;
+    /* 第一次缴费：人脸支付直接识别通过；第二次起：人脸识别连续失败 2 次后回退到原本的密码支付 */
+    var firstPay = Object.keys(state.paidKeys).length === 0;
+    openFace({
+      amount: v.value,
+      fail: firstPay ? 0 : 2,
+      onPass: function(){ finishPay(b, v.value, '人脸支付'); },
+      fallback: function(){
+        openPwd(function(){ finishPay(b, v.value, '人脸支付失败，改用密码验证'); });
+      }
+    });
+  }
+
+  /* ======================= 密码验证（模拟手机数字键盘） ======================= */
+  var pwdPending = null, pwdValue = '', pwdBusy = false;
+  var demoPassword = '123456';
+  function pwdDots(){
+    $$('#pwd-dots .d').forEach(function(d, i){ d.classList.toggle('on', i < pwdValue.length); });
+  }
+  function pwdClearErr(){
+    $('#pwd-err').classList.remove('show');
+    $('#pwd-dots').classList.remove('err');
+  }
+  /* Guide demo password entry by highlighting the next digit key. */
+  var pwdRingEl = null;
+  function pwdGuide(on){
+    if(pwdRingEl && pwdRingEl.parentNode) pwdRingEl.parentNode.removeChild(pwdRingEl);
+    pwdRingEl = null;
+    if(!on || pwdBusy || !$('#pwd').classList.contains('open') || pwdValue.length >= demoPassword.length) return;
+    var key = $('#keypad [data-k="' + demoPassword.charAt(pwdValue.length) + '"]');
+    if(!key) return;
+    pwdRingEl = document.createElement('span');
+    pwdRingEl.className = 'focus-ring';
+    pwdRingEl.setAttribute('aria-hidden', 'true');
+    key.appendChild(pwdRingEl);
+  }
+  function resetPwd(){
+    pwdPending = null;
+    pwdValue = '';
+    pwdBusy = false;
+    pwdDots();
+    pwdClearErr();
+    pwdGuide(false);
+    var p = $('#pwd');
+    p.classList.remove('open');
+    p.classList.remove('busy');
+    p.setAttribute('aria-hidden', 'true');
+    $('#pwd-ok').textContent = '确认支付';
+  }
+  function cancelPwd(){
+    if(pwdBusy || !$('#pwd').classList.contains('open')) return;
+    resetPwd();
+    toast('已取消密码验证，支付未完成');
+  }
+  /* 输入正确密码（123456）后执行传入的支付回调 */
+  function openPwd(onPass){
+    pwdPending = onPass;
+    pwdValue = '';
+    pwdBusy = false;
+    pwdDots();
+    pwdClearErr();
+    var p = $('#pwd');
+    p.classList.remove('busy');
+    p.classList.add('open');
+    p.setAttribute('aria-hidden', 'false');
+    $('#pwd-ok').textContent = '确认支付';
+    pwdGuide(true);
+  }
+  /* 模拟手机键盘：逐位输入，满 6 位自动验证 */
+  function pwdPush(ch){
+    if(pwdBusy || !$('#pwd').classList.contains('open') || pwdValue.length >= demoPassword.length) return;
+    pwdValue += ch;
+    pwdDots();
+    pwdClearErr();
+    pwdGuide(true);
+    if(pwdValue.length === demoPassword.length) setTimeout(confirmPwd, 140);
+  }
+  function pwdBack(){
+    if(pwdBusy || !$('#pwd').classList.contains('open') || !pwdValue) return;
+    pwdValue = pwdValue.slice(0, -1);
+    pwdDots();
+    pwdClearErr();
+    pwdGuide(true);
+  }
+  function confirmPwd(){
+    if(pwdBusy || !$('#pwd').classList.contains('open')) return;
+    if(pwdValue.length < demoPassword.length){ toast('请输入 6 位支付密码'); return; }
+    if(pwdValue === demoPassword){
+      /* 密码正确：先显示「支付中…」，稍作停顿再跳转结果页 */
+      var cb = pwdPending;
+      pwdPending = null;
+      pwdBusy = true;
+      pwdGuide(false);
+      $('#pwd').classList.add('busy');
+      $('#pwd-ok').textContent = '支付中…';
+      setTimeout(function(){
+        pwdBusy = false;
+        resetPwd();
+        if(cb) cb();
+      }, 900);
+      return;
+    }
+    var box = $('#pwd-dots');
+    box.classList.add('err');
+    $('#pwd-err').classList.add('show');
+    box.classList.remove('shake');
+    void box.offsetWidth;
+    box.classList.add('shake');
+    setTimeout(function(){ box.classList.remove('shake'); }, 460);
+    pwdValue = '';
+    pwdDots();
+    pwdGuide(true);
+    introStop();
+    introSay('pwd2', '密码错误，正确密码是123456哦~');
+  }
+
+  /* ======================= 人脸支付（模拟） ======================= */
+  var faceCfg = null, faceTimer = null, faceTries = 0, faceExhausted = false;
+  function faceStage(kind){
+    var s = $('#face-stage');
+    s.className = 'face-stage ' + kind;
+    var b = $('#face-badge');
+    var badgeKind = kind === 'ok' ? 'ok' : kind === 'err' ? 'err' : '';
+    b.className = 'face-badge' + (badgeKind ? ' ' + badgeKind : '');
+    var path = badgeKind === 'ok' ? '<path d="M5 12.5l4.5 4.5L19 7"/>'
+             : badgeKind === 'err' ? '<path d="M7 7l10 10M17 7L7 17"/>' : '';
+    b.innerHTML = path ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg>' : '';
+  }
+  function faceStatus(text, kind){
+    var el = $('#face-state');
+    el.textContent = text;
+    el.className = 'face-state' + (kind ? ' ' + kind : '');
+  }
+  function closeFace(){
+    clearTimeout(faceTimer);
+    faceGuide(false);
+    var p = $('#face');
+    p.classList.remove('open');
+    p.setAttribute('aria-hidden', 'true');
+    faceCfg = null;
+  }
+  function cancelFace(){
+    if(!$('#face').classList.contains('open')) return;
+    closeFace();
+    toast('已取消人脸支付，支付未完成');
+  }
+  /* 进入一次人脸识别：扫描 1.7s 后给出结果 */
+  function scanFace(){
+    clearTimeout(faceTimer);
+    faceExhausted = false;
+    faceGuide(false);
+    faceStage('scanning');
+    faceStatus('正在识别人脸…');
+    $('#face-sub').textContent = '请将面部对准圆框，保持光线充足';
+    $('#face-retry').style.display = 'none';
+    faceTimer = setTimeout(faceResult, 1700);
+  }
+  function openFace(cfg){
+    faceCfg = cfg;
+    faceTries = 0;
+    var p = $('#face');
+    $('#face-amount').textContent = '¥' + money(cfg.amount);
+    p.classList.add('open');
+    p.setAttribute('aria-hidden', 'false');
+    scanFace();
+  }
+  function faceResult(){
+    if(!faceCfg || !$('#face').classList.contains('open')) return;
+    faceTries++;
+    var limit = faceCfg.fail || 0;
+    var cfg = faceCfg;
+    if(faceTries > limit){
+      faceStage('ok');
+      faceStatus('识别成功', 'ok');
+      $('#face-sub').textContent = '身份验证通过，正在完成支付';
+      faceTimer = setTimeout(function(){ closeFace(); if(cfg.onPass) cfg.onPass(); }, 700);
+      return;
+    }
+    faceStage('err');
+    var left = limit - faceTries;
+    if(left > 0){
+      /* 第一次失败：红框圈出重试按钮，等用户再试一次 */
+      $('#face-retry').style.display = '';
+      $('#face-retry').textContent = '再试一次';
+      faceStatus('识别失败，请重新识别', 'err');
+      $('#face-sub').textContent = '未检测到清晰人脸，剩余 ' + left + ' 次人脸验证机会';
+      faceGuide(true);
+      introStop();
+      introSay('face1', '人脸识别失败了，点击再试一次重新识别吧。');
+      return;
+    }
+    /* 人脸机会用完：直接自动跳转密码支付，不再等待 */
+    faceExhausted = true;
+    faceGuide(false);
+    $('#face-retry').style.display = 'none';
+    faceStatus('人脸支付失败', 'err');
+    $('#face-sub').textContent = '人脸验证机会已用完，已自动切换为支付密码验证';
+    faceFallback();
+    introStop();
+    introSay('pwd1', '人脸识别还是失败，换成密码验证完成支付吧。请输入密码123456完成支付。');
+  }
+  /* 识别失败后：红框圈出重试按钮，其余区域调黑（与页面引导遮罩同一套视觉） */
+  var faceRingEl = null;
+  function faceGuide(on){
+    var panel = $('#face-panel');
+    if(panel) panel.classList.toggle('guiding', !!on);
+    if(faceRingEl && faceRingEl.parentNode) faceRingEl.parentNode.removeChild(faceRingEl);
+    faceRingEl = null;
+    if(!on) return;
+    var btn = $('#face-retry');
+    if(!btn) return;
+    faceRingEl = document.createElement('span');
+    faceRingEl.className = 'focus-ring';
+    btn.appendChild(faceRingEl);
+  }
+  /* 人脸失败次数用完后回退：关闭人脸弹层，进入原本的密码支付 */
+  function faceFallback(){
+    if(!faceCfg) return;
+    var cfg = faceCfg;
+    closeFace();
+    if(cfg.fallback) cfg.fallback();
+  }
+  function faceRetry(){
+    if(!$('#face').classList.contains('open')) return;
+    if(faceExhausted){ clearTimeout(faceTimer); faceFallback(); return; }
+    scanFace();
+  }
+
+  /* 合并缴费：电子账单确认后同样先过密码验证 */
+  function finishAllPay(){
+    state.paid = totalOf(BILLS);
+    STEPS.forEach(function(k){ state.paidKeys[k] = true; });
+    state.lastPaid = 'all';
+    renderStep();
+    var now = new Date();
+    var pad = function(x){ return (x < 10 ? '0' : '') + x; };
+    $('#done-amount').textContent = money(totalOf(BILLS));
+    $('#done-meta').innerHTML = '缴费类型：生活缴费（合并缴费）<br>支付方式：余额宝<br>验证方式：密码验证<br>缴费笔数：' + BILLS.length + ' 笔<br>缴费时间：' +
+      now.getFullYear() + '-' + pad(now.getMonth()+1) + '-' + pad(now.getDate()) + ' ' +
+      pad(now.getHours()) + ':' + pad(now.getMinutes());
+    go('done');
+  }
+
+  /* ======================= 事件绑定 ======================= */
+  function bind(){
+    $$('[data-nav]').forEach(function(el){
+      el.addEventListener('click', function(e){
+        e.stopPropagation();
+        go(el.dataset.nav);
+      });
+    });
+    $$('[data-back]').forEach(function(el){
+      el.addEventListener('click', function(){ back(); });
+    });
+    $$('[data-unsupported]').forEach(function(el){
+      el.addEventListener('click', function(e){
+        e.stopPropagation();
+        errorFeedback(el, '「' + el.dataset.unsupported + '」功能暂未开放（原型演示）');
+      });
+    });
+    /* 账单入口：水费与电费可缴费，其余提示暂未开通 */
+    document.addEventListener('click', function(e){
+      var el = e.target.closest ? e.target.closest('[data-bill]') : null;
+      if(!el) return;
+      var b = BILL_MAP[el.dataset.bill];
+      if(!b) return;
+      if(PAYABLE[b.key]){ go('pay-' + b.key); }
+      else { errorFeedback(el, '「' + b.name + '」暂未开通线上缴费，请选择电费或水费'); }
+    });
+    $('#btn-search').addEventListener('click', function(){ toast('搜索为原型占位，可搜索「生活缴费」'); });
+    $('#btn-edit-amount').addEventListener('click', function(){
+      state.editable = !state.editable;
+      syncEditable();
+      toast(state.editable ? '可手动输入缴费金额（1 ~ 5000 元）' : '已恢复为自动计算金额');
+    });
+    $('#amt-input').addEventListener('input', function(){
+      $('#amt-field').classList.remove('err');
+      $('#amt-err').classList.remove('show');
+    });
+    $('#amt-input').addEventListener('keydown', function(e){
+      if(e.key === 'Enter') doPay();
+    });
+    $('#agree-row').addEventListener('click', function(){
+      state.agree = !state.agree;
+      $('#agree-box').classList.toggle('on', state.agree);
+    });
+    $('#btn-pay').addEventListener('click', doPay);
+    $$('[data-close-sheet]').forEach(function(el){
+      el.addEventListener('click', closeSheet);
+    });
+    $('#btn-sheet-paid').addEventListener('click', function(){
+      closeSheet();
+      openPwd(finishAllPay);
+    });
+    $('#btn-done-home').addEventListener('click', function(){
+      if(nextStepKey()){
+        state.stack = ['home'];
+        syncHash('home');
+        render('home');
+        introStop();
+        introStartWater();
+      } else {
+        state.stack = ['home'];
+        go('congrats');
+      }
+    });
+    $('#btn-restart').addEventListener('click', function(){
+      state.paidKeys = {};
+      state.paid = 0;
+      state.billKey = 'ele';
+      state.lastPaid = null;
+      state.editable = false;
+      state.agree = true;
+      var ab = $('#agree-box');
+      if(ab) ab.classList.toggle('on', state.agree);
+      state.stack = ['home'];
+      renderStep();
+      syncHash('home');
+      render('home');
+      toast('已全部重置，可以重新演示');
+      introStart();
+    });
+    $('#btn-done-bill').addEventListener('click', function(){ go('bill'); });
+    $('#btn-size').addEventListener('click', toggleLarge);
+    $('#pwd-cancel').addEventListener('click', cancelPwd);
+    $('#pwd-ok').addEventListener('click', confirmPwd);
+    $('#face-cancel').addEventListener('click', cancelFace);
+    $('#face-retry').addEventListener('click', faceRetry);
+    /* 模拟手机键盘：点击数字键输入 */
+    $('#keypad').addEventListener('click', function(e){
+      var k = e.target.closest ? e.target.closest('[data-k]') : null;
+      if(!k) return;
+      if(k.dataset.k === 'back') pwdBack();
+      else pwdPush(k.dataset.k);
+    });
+    /* 电脑上也能直接用实体键盘输入数字 / 退格 / 回车 */
+    document.addEventListener('keydown', function(e){
+      if(!$('#pwd').classList.contains('open')) return;
+      if(/^[0-9]$/.test(e.key)){ e.preventDefault(); pwdPush(e.key); }
+      else if(e.key === 'Backspace'){ e.preventDefault(); pwdBack(); }
+      else if(e.key === 'Enter'){ e.preventDefault(); confirmPwd(); }
+    });
+    document.addEventListener('keydown', function(e){
+      if(e.key !== 'Escape') return;
+      if($('#face').classList.contains('open')){ cancelFace(); return; }
+      if($('#pwd').classList.contains('open')){ cancelPwd(); return; }
+      if($('#sheet').classList.contains('open')) closeSheet();
+    });
+  }
+
+  /* ======================= 时钟 / 启动 ======================= */
+  function tickClock(){
+    var d = new Date();
+    var s = d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
+    $$('.st-time').forEach(function(el){ el.textContent = s; });
+  }
+  renderLifeRows();
+  renderPay();
+  renderBill();
+  renderStep();
+  bind();
+  tickClock();
+  setInterval(tickClock, 30000);
+
+  try {
+    if(localStorage.getItem('alipay_proto_large') === '1'){
+      document.documentElement.classList.add('large');
+      $('#btn-size').classList.add('on');
+    }
+  } catch(e){}
+
+  var initial = hashId();
+  state.stack = (initial === 'home') ? ['home'] : ['home', initial];
+  render(initial);
+  introStart();
+})();
+</script>
+</body>
+</html>

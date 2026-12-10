@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="掌声为长辈提供微信和支付宝模拟练习，支持普通话和台语教学播报。">
+<title>掌声 · 手机练习</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f1f6fb; color: #102d44; font: 1.125rem/1.6 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { width: min(100% - 2.5rem, 64rem); margin-inline: auto; }
+  header { padding-block: 1.45rem; font-size: 1.25rem; font-weight: 800; }
+  .hero { background: #123652; color: white; border-radius: 1.75rem; padding: clamp(1.5rem, 5vw, 3.5rem); }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: clamp(2.25rem, 6vw, 4.25rem); line-height: 1.14; letter-spacing: -.035em; }
+  .hero p { margin-top: 1rem; color: #e1eef8; max-width: 34rem; }
+  h2 { margin: 1.85rem 0 .9rem; font-size: 1.55rem; }
+  .courses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  .course { --accent: #126145; --tint: #def4e8; display: flex; flex-direction: column; align-items: flex-start; min-height: 15rem; padding: 1.45rem; background: #fff; border: 1px solid #cbdce8; border-radius: 1.35rem; box-shadow: 0 4px 12px #173f5c0b; }
+  .course.pay { --accent: #174da1; --tint: #e5efff; }
+  .app-label { display: flex; align-items: center; gap: .75rem; }
+  .app-icon { width: 3.5rem; height: 3.5rem; border-radius: .8rem; object-fit: cover; }
+  .tag { color: var(--accent); background: var(--tint); border-radius: .55rem; font-size: 1rem; font-weight: 750; padding: .25rem .65rem; }
+  h3 { margin-top: .65rem; font-size: 1.45rem; }
+  .course p { color: #344f65; margin: .3rem 0 1rem; }
+  .course a { margin-top: auto; width: 100%; padding: .7rem .8rem; border-radius: .7rem; background: var(--accent); color: white; text-align: center; font-weight: 750; text-decoration: none; }
+  .course a:hover { filter: brightness(.88); }
+  a:focus-visible { outline: 3px solid #b45908; outline-offset: 4px; }
+  footer { padding-block: 1.2rem 2rem; color: #344f65; font-size: 1rem; }
+  @media (max-width: 38rem) { .courses { grid-template-columns: 1fr; } .course { min-height: auto; } }
+</style>
+</head>
+<body>
+<header class="wrap">掌声</header>
+<main class="wrap">
+  <section class="hero" aria-labelledby="title">
+    <h1 id="title">手机操作，先练一遍</h1>
+    <p>想自己给家人打视频，或先熟悉家里的水电费怎么交？选一门课，跟着提示一步一步练。课程支持普通话和台语播报。</p>
+  </section>
+  <h2 id="course-title">今天想练什么？</h2>
+  <section class="courses" aria-labelledby="course-title">
+    <article class="course">
+      <div class="app-label"><img class="app-icon" src="wechat-icon.jpg" width="56" height="56" alt=""><span class="tag">微信</span></div>
+      <h3>联系家人和朋友</h3>
+      <p>练习扫码加好友、发消息、打视频电话和使用朋友圈。</p>
+      <a href="wechat.html">开始学微信</a>
+    </article>
+    <article class="course pay">
+      <div class="app-label"><img class="app-icon" src="alipay-icon.png" width="56" height="56" alt=""><span class="tag">支付宝</span></div>
+      <h3>学交水电费</h3>
+      <p>从生活缴费入口找到电费和水费，查看账单并练习缴费流程。</p>
+      <a href="alipay.html">开始学支付宝</a>
+    </article>
+  </section>
+</main>
+<footer class="wrap">这里是模拟练习。点击操作不会真的发送消息、拨打电话或扣款。</footer>
+</body>
+</html>
