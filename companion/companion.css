@@ -1,0 +1,41 @@
+.companion-launch, #companion-dialog button {
+  min-height: 3rem;
+  padding: .55rem 1rem;
+  border: 0;
+  border-radius: .7rem;
+  background: #123652;
+  color: white;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.companion-launch { margin-top: 1.2rem; background: #ffe4d3; color: #662b1d; }
+#companion-dialog {
+  width: min(32rem, calc(100% - 1.5rem));
+  max-height: calc(100% - 1.5rem);
+  padding: 1rem clamp(1rem, 4vw, 1.75rem) 1.4rem;
+  border: 1px solid #d3e2ed;
+  border-radius: 1.25rem;
+  color: #102d44;
+  background: #fffaf6;
+}
+#companion-dialog::backdrop { background: #102d4477; }
+#companion-dialog :focus-visible, .companion-launch:focus-visible {
+  outline: 3px solid #b45908;
+  outline-offset: 3px;
+}
+#companion-dialog h2 { margin: .3rem 0; }
+.companion-close { display: flex; justify-content: flex-end; }
+#companion-image {
+  display: block;
+  width: min(100%, 17rem);
+  height: clamp(9rem, 32vh, 16rem);
+  object-fit: contain;
+  margin: .5rem auto;
+}
+#companion-dialog details { margin-top: 1rem; border-top: 1px solid #dbc9bd; padding-top: .7rem; }
+#companion-dialog summary { font-weight: 700; cursor: pointer; padding-block: .35rem; }
+#companion-avatar-form { display: grid; gap: .65rem; }
+#companion-photo { width: 100%; font: inherit; }
+#companion-dialog button:disabled { opacity: .65; cursor: wait; }
+#companion-status:not(:empty) { margin-top: .6rem; }
