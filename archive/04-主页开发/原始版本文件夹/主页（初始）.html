@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>安心学堂 · 教您用手机</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', sans-serif;
+        }
+
+        html, body {
+            min-height: 100%;
+        }
+
+        body {
+            background: #fbf9f4;
+            color: #14110d;
+            -webkit-font-smoothing: antialiased;
+            line-height: 1.6;
+        }
+
+        .page {
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 0 24px 96px;
+        }
+
+        /* ---------- 顶部导航 ---------- */
+        .nav {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding: 26px 0;
+            border-bottom: 2px solid #eee7da;
+        }
+        .nav-logo {
+            font-size: 1.7rem;
+            font-weight: 900;
+            letter-spacing: 2px;
+        }
+        .nav-logo em {
+            font-style: normal;
+            color: #b8402a;
+        }
+        .nav-tag {
+            font-size: 1.15rem;
+            font-weight: 600;
+            color: #5f574b;
+            background: #f3ede1;
+            border-radius: 100px;
+            padding: 8px 22px;
+        }
+
+        /* ---------- 开头大标题区 ---------- */
+        .hero {
+            padding: 10vh 0 7vh;
+            text-align: center;
+        }
+
+        .hero-title {
+            font-size: clamp(3rem, 9.5vw, 6.5rem);
+            font-weight: 900;
+            line-height: 1.12;
+            letter-spacing: 2px;
+            color: #14110d;
+        }
+
+        .hero-title .accent {
+            color: #b8402a;
+        }
+
+        .hero-sub {
+            margin: 34px auto 0;
+            max-width: 620px;
+            font-size: 1.6rem;
+            line-height: 1.75;
+            font-weight: 600;
+            color: #4a443a;
+        }
+
+        /* ---------- 大按钮区 ---------- */
+        .cta {
+            margin-top: 60px;
+            display: flex;
+            flex-direction: column;
+            gap: 28px;
+            width: 100%;
+        }
+
+        .cta-btn {
+            display: block;
+            width: 100%;
+            border: none;
+            border-radius: 30px;
+            padding: 36px 26px;
+            text-align: center;
+            text-decoration: none;
+            cursor: pointer;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+
+        .cta-btn:hover {
+            transform: translateY(-3px);
+        }
+
+        .cta-btn:active {
+            transform: translateY(1px);
+        }
+
+        /* 支付宝：深色主按钮 */
+        .cta-btn.alipay {
+            background: #14110d;
+            color: #fbf9f4;
+            box-shadow: 0 16px 32px -12px rgba(20, 17, 13, 0.45);
+        }
+
+        /* 微信：品牌绿 */
+        .cta-btn.wechat {
+            background: #07a854;
+            color: #ffffff;
+            box-shadow: 0 16px 32px -12px rgba(7, 168, 84, 0.45);
+        }
+
+        /* 电话：描边次按钮 */
+        .cta-btn.phone {
+            background: #ffffff;
+            color: #14110d;
+            border: 4px solid #14110d;
+        }
+
+        .cta-btn .cta-icon {
+            display: block;
+            font-size: 3rem;
+            margin-bottom: 12px;
+            line-height: 1;
+        }
+
+        .cta-btn .cta-title {
+            display: block;
+            font-size: 2.5rem;
+            font-weight: 900;
+            line-height: 1.35;
+            letter-spacing: 2px;
+        }
+
+        .cta-btn .cta-desc {
+            display: block;
+            margin-top: 10px;
+            font-size: 1.35rem;
+            font-weight: 600;
+            opacity: 0.85;
+            line-height: 1.6;
+        }
+
+        /* ---------- 底部暖心小字 ---------- */
+        .footer-note {
+            margin-top: 70px;
+            text-align: center;
+            font-size: 1.2rem;
+            font-weight: 600;
+            line-height: 1.8;
+            color: #756b5c;
+        }
+
+        /* ---------- 手机屏幕适配 ---------- */
+        @media (max-width: 640px) {
+            .page {
+                padding: 0 18px 64px;
+            }
+            .nav {
+                padding: 18px 0;
+            }
+            .nav-logo {
+                font-size: 1.5rem;
+            }
+            .nav-tag {
+                font-size: 1rem;
+                padding: 6px 16px;
+            }
+            .hero {
+                padding: 6vh 0 5vh;
+            }
+            .hero-sub {
+                font-size: 1.35rem;
+                margin-top: 26px;
+            }
+            .cta {
+                margin-top: 44px;
+                gap: 22px;
+            }
+            .cta-btn {
+                padding: 30px 20px;
+                border-radius: 24px;
+            }
+            .cta-btn .cta-title {
+                font-size: 2rem;
+            }
+            .cta-btn .cta-desc {
+                font-size: 1.15rem;
+            }
+            .footer-note {
+                font-size: 1.1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="page">
+        <!-- 顶部 -->
+        <header class="nav">
+            <div class="nav-logo">安心<em>学堂</em></div>
+            <div class="nav-tag">字大 · 按钮大 · 好上手</div>
+        </header>
+
+        <!-- 开场 -->
+        <section class="hero">
+            <h1 class="hero-title">手机真能帮大忙</h1>
+            <p class="hero-sub">
+                智能交互，贴心关怀。
+            </p>
+        </section>
+
+        <!-- 三大课程 -->
+        <section class="cta">
+            <a class="cta-btn alipay" href="https://qr.alipay.cn/0000000000000000" target="_blank" rel="noopener">
+                <span class="cta-icon">💙</span>
+                <span class="cta-title">学用支付宝交水电费</span>
+                <span class="cta-desc">
+                    打开支付宝 → 生活缴费 → 验证 → 交好费<br>
+                    科技便捷生活
+                </span>
+            </a>
+
+            <a class="cta-btn wechat" href="#" target="_blank" rel="noopener">
+                <span class="cta-icon">💚</span>
+                <span class="cta-title">学用微信联系家人</span>
+                <span class="cta-desc">
+                    加微信好友 → 打字/发语音 → 视频打电话<br>
+                    科技打破阻碍
+                </span>
+            </a>
+
+            <a class="cta-btn phone" href="tel:4008001234">
+                <span class="cta-icon">📞</span>
+                <span class="cta-title">学用手机打电话</span>
+                <span class="cta-desc">
+                    找电话图标 → 拨号 → 挂断<br>
+                    常用号码存进去，一键就打
+                </span>
+            </a>
+        </section>
+
+        <p class="footer-note">
+            三项技能轻松完成<br>
+            24小时在线服务热线：<a href="tel:4008001234" style="color:#14110d;text-decoration:underline;font-weight:800;">400-800-1234</a>
+        </p>
+    </div>
+</body>
+</html>
