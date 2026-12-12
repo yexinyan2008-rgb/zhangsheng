@@ -160,7 +160,7 @@
     defaultExtra = await Promise.all(Array.from({ length: 5 }, (_, index) => {
       ctx.clearRect(0, 0, row.width, row.height);
       ctx.drawImage(sheet, 0, -index * row.height);
-      return fitFrames(splitFrames(row, 3, false), standing, index === 2);
+      return fitFrames(splitFrames(row, 3, false), standing, index === 2, index === 1 || index === 4);
     }));
   }).catch(() => {});
 
@@ -180,8 +180,8 @@
         try {
           const sheet = await loadSheet(url);
           const frames = sheet.naturalWidth === 2 * sheet.naturalHeight
-            ? await fitFrames(splitFrames(sheet, 4, false).slice(1), standing, index === 2)
-            : [idle, ...(await fitFrames(splitFrames(sheet, 1, false), standing, index === 2)), idle];
+            ? await fitFrames(splitFrames(sheet, 4, false).slice(1), standing, index === 2, index === 1 || index === 4)
+            : [idle, ...(await fitFrames(splitFrames(sheet, 1, false), standing, index === 2, index === 1 || index === 4)), idle];
           return { frames };
         } finally {
           URL.revokeObjectURL(url);
@@ -254,13 +254,28 @@
     const headWidths = spans
       .filter(row => row.y >= top + figureHeight * .12 && row.y <= top + figureHeight * .24)
       .map(row => row.width).sort((a, b) => a - b);
+    const neckStart = Math.round(figureHeight * .27);
+    const neckLimit = Math.round(figureHeight * .53);
+    const radius = Math.max(1, Math.round(figureHeight * .008));
+    let neck = Math.round(figureHeight * .38);
+    let narrowest = Infinity;
+    for (let y = neckStart; y <= neckLimit; y++) {
+      let widthSum = 0;
+      for (let offset = -radius; offset <= radius; offset++) {
+        widthSum += spans[y + offset]?.width ?? width;
+      }
+      if (widthSum < narrowest) {
+        neck = (spans[y]?.y ?? top + y) - top;
+        narrowest = widthSum;
+      }
+    }
     return {
-      image, left, top, width: right - left + 1, height: figureHeight,
+      image, left, top, neck, width: right - left + 1, height: figureHeight,
       head: headWidths[Math.floor(headWidths.length / 2)] || right - left + 1,
     };
   }
 
-  function drawFrame(frame, standing, bentPose = false) {
+  function drawFrame(frame, standing, bentPose = false, matchHeadRatio = false) {
     const canvas = document.createElement('canvas');
     canvas.width = 560;
     canvas.height = 520;
@@ -271,14 +286,24 @@
     const width = frame.width * scale;
     const height = frame.height * scale;
     const ctx = canvas.getContext('2d');
-    ctx.drawImage(frame.image, frame.left, frame.top, frame.width, frame.height,
-      (canvas.width - width) / 2, 494 - height, width, height);
+    const left = (canvas.width - width) / 2;
+    const top = 494 - height;
+    if (matchHeadRatio) {
+      const headHeight = Math.round(height * standing.neck / standing.height);
+      ctx.drawImage(frame.image, frame.left, frame.top, frame.width, frame.neck,
+        left, top, width, headHeight);
+      ctx.drawImage(frame.image, frame.left, frame.top + frame.neck, frame.width, frame.height - frame.neck,
+        left, top + headHeight, width, height - headHeight);
+    } else {
+      ctx.drawImage(frame.image, frame.left, frame.top, frame.width, frame.height,
+        left, top, width, height);
+    }
     return canvas.toDataURL('image/png');
   }
 
-  async function fitFrames(sources, standing, bentPose) {
+  async function fitFrames(sources, standing, bentPose, matchHeadRatio) {
     const frames = await Promise.all(sources.map(measureFrame));
-    return frames.map(frame => drawFrame(frame, standing, bentPose));
+    return frames.map(frame => drawFrame(frame, standing, bentPose, matchHeadRatio));
   }
 
   function splitFrames(sheet, count, keyBackground) {
@@ -375,9 +400,15 @@
       ? remaining.filter(name => name !== action.name)
       : actions.filter(item => item.name !== action.name).map(item => item.name);
     playing = true;
-    function play(index) {
+    function play(index, round) {
       const pose = action.order[index];
-      if (pose === undefined) return stopJump();
+      if (pose === undefined) {
+        if (round === 2) return stopJump();
+        animation?.cancel();
+        avatar.src = customSrc || defaultIdle;
+        frameTimer = setTimeout(() => play(0, 2), 130);
+        return;
+      }
       avatar.src = action.frames[pose];
       const duration = action.durations[index];
       if (action.jump && pose === 2) {
@@ -387,9 +418,9 @@
           { transform: 'translateY(-5px)' },
         ], duration);
       }
-      frameTimer = setTimeout(() => play(index + 1), duration);
+      frameTimer = setTimeout(() => play(index + 1, round), duration);
     }
-    play(0);
+    play(0, 1);
   });
 
   launch.addEventListener('click', () => {
