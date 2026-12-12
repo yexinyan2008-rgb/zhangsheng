@@ -25,6 +25,8 @@
   const endpoint = '/api/companion/avatar';
   let customSrc;
   let customFrames;
+  let customSize;
+  let defaultIdle = defaultSrc;
   let customExtra = [];
   let actionTimer;
   let playing = false;
@@ -52,14 +54,20 @@
       sheet.src = source;
       await sheet.decode();
       if (!stillRelevant()) return;
-      stopJump();
       if (sheet.naturalHeight > sheet.naturalWidth) {
         throw new Error('Invalid action sheet');
       }
-      customFrames = sheet.naturalWidth === 2 * sheet.naturalHeight
-        ? splitFrames(sheet, 4, true)
+      const rawFrames = splitFrames(sheet, sheet.naturalWidth === 2 * sheet.naturalHeight ? 4 : 1, true);
+      const standing = await measureFrame(rawFrames[0]);
+      const idle = drawFrame(standing, standing);
+      const frames = rawFrames.length > 1
+        ? [idle, ...await fitFrames(rawFrames.slice(1), standing, true)]
         : null;
-      customSrc = customFrames?.[0] || splitFrames(sheet, 1, false)[0];
+      if (!stillRelevant()) return;
+      stopJump();
+      customSize = standing;
+      customFrames = frames;
+      customSrc = idle;
       avatar.src = customSrc;
     } finally {
       URL.revokeObjectURL(source);
@@ -128,10 +136,12 @@
   let animation;
   let frameTimer;
   let defaultFrames;
-  const defaultSheet = new Image();
-  defaultSheet.src = 'companion/jump-poses.png';
-  defaultSheet.decode().then(() => {
-    defaultFrames = [defaultSrc, ...splitFrames(defaultSheet, 3, false)];
+  const defaultSize = measureFrame(defaultSrc);
+  Promise.all([defaultSize, loadSheet('companion/jump-poses.png')]).then(async ([standing, sheet]) => {
+    const idle = drawFrame(standing, standing);
+    defaultFrames = [idle, ...await fitFrames(splitFrames(sheet, 3, false), standing, true)];
+    defaultIdle = idle;
+    if (!customSrc && !playing) avatar.src = defaultIdle;
   }).catch(() => {});
 
   let defaultExtra = [];
@@ -142,22 +152,25 @@
     return sheet;
   }
 
-  loadSheet('companion/extra-poses.png').then(sheet => {
+  Promise.all([loadSheet('companion/extra-poses.png'), defaultSize]).then(async ([sheet, standing]) => {
     const row = document.createElement('canvas');
     row.width = sheet.naturalWidth;
     row.height = sheet.naturalHeight / 5;
     const ctx = row.getContext('2d');
-    defaultExtra = Array.from({ length: 5 }, (_, index) => {
+    defaultExtra = await Promise.all(Array.from({ length: 5 }, (_, index) => {
       ctx.clearRect(0, 0, row.width, row.height);
       ctx.drawImage(sheet, 0, -index * row.height);
-      return splitFrames(row, 3, false);
-    });
+      return fitFrames(splitFrames(row, 3, false), standing, index === 2);
+    }));
   }).catch(() => {});
 
   async function loadActions(id) {
     clearTimeout(actionTimer);
     const endpoint = '/api/companion/actions';
     const headers = { 'X-Companion-Job': id };
+    const standing = customSize;
+    const idle = customSrc;
+    if (!standing || !idle) return;
     try {
       const results = await Promise.all(Array.from({ length: 5 }, async (_, index) => {
         const response = await fetch(endpoint + '/' + index, { headers });
@@ -167,8 +180,8 @@
         try {
           const sheet = await loadSheet(url);
           const frames = sheet.naturalWidth === 2 * sheet.naturalHeight
-            ? splitFrames(sheet, 4, false).slice(1)
-            : [customSrc, splitFrames(sheet, 1, false)[0], customSrc];
+            ? await fitFrames(splitFrames(sheet, 4, false).slice(1), standing, index === 2)
+            : [idle, ...(await fitFrames(splitFrames(sheet, 1, false), standing, index === 2)), idle];
           return { frames };
         } finally {
           URL.revokeObjectURL(url);
@@ -211,10 +224,67 @@
     }
   });
 
+  async function measureFrame(src) {
+    const image = await loadSheet(src);
+    const canvas = document.createElement('canvas');
+    const width = canvas.width = image.naturalWidth;
+    const height = canvas.height = image.naturalHeight;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0);
+    const { data } = ctx.getImageData(0, 0, width, height);
+    const spans = [];
+    let left = width;
+    let right = 0;
+    for (let y = 0; y < height; y++) {
+      let start = width;
+      let end = -1;
+      for (let x = 0; x < width; x++) {
+        if (data[(y * width + x) * 4 + 3] <= 48) continue;
+        start = Math.min(start, x);
+        end = x;
+      }
+      if (end < 0) continue;
+      left = Math.min(left, start);
+      right = Math.max(right, end);
+      spans.push({ y, width: end - start + 1 });
+    }
+    if (!spans.length) throw new Error('Empty companion frame');
+    const top = spans[0].y;
+    const figureHeight = spans.at(-1).y - top + 1;
+    const headWidths = spans
+      .filter(row => row.y >= top + figureHeight * .12 && row.y <= top + figureHeight * .24)
+      .map(row => row.width).sort((a, b) => a - b);
+    return {
+      image, left, top, width: right - left + 1, height: figureHeight,
+      head: headWidths[Math.floor(headWidths.length / 2)] || right - left + 1,
+    };
+  }
+
+  function drawFrame(frame, standing, bentPose = false) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 560;
+    canvas.height = 520;
+    const standingScale = 450 / standing.height;
+    const scale = bentPose
+      ? standingScale * standing.head / frame.head
+      : 450 / frame.height;
+    const width = frame.width * scale;
+    const height = frame.height * scale;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(frame.image, frame.left, frame.top, frame.width, frame.height,
+      (canvas.width - width) / 2, 494 - height, width, height);
+    return canvas.toDataURL('image/png');
+  }
+
+  async function fitFrames(sources, standing, bentPose) {
+    const frames = await Promise.all(sources.map(measureFrame));
+    return frames.map(frame => drawFrame(frame, standing, bentPose));
+  }
+
   function splitFrames(sheet, count, keyBackground) {
     const source = document.createElement('canvas');
-    const width = source.width = sheet.naturalWidth || sheet.width || sheet.width;
-    const height = source.height = sheet.naturalHeight || sheet.height || sheet.height;
+    const width = source.width = sheet.naturalWidth || sheet.width;
+    const height = source.height = sheet.naturalHeight || sheet.height;
     const ctx = source.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(sheet, 0, 0);
     const image = ctx.getImageData(0, 0, width, height);
@@ -272,7 +342,7 @@
     playing = false;
     clearTimeout(frameTimer);
     animation?.cancel();
-    avatar.src = customSrc || defaultSrc;
+    avatar.src = customSrc || defaultIdle;
   }
 
   avatarButton.addEventListener('click', () => {
@@ -345,10 +415,11 @@
     stopJump();
     customSrc = undefined;
     customFrames = undefined;
+    customSize = undefined;
     customExtra = [];
     clearTimeout(actionTimer);
     makeActions.hidden = true;
-    avatar.src = defaultSrc;
+    avatar.src = defaultIdle;
     avatar.alt = defaultAlt;
     reset.hidden = true;
     status.textContent = '已换回默认形象。';
