@@ -53,3 +53,15 @@
 #companion-photo { width: 100%; font: inherit; }
 #companion-dialog button:disabled { opacity: .65; cursor: wait; }
 #companion-status:not(:empty) { margin-top: .6rem; }
+
+.companion-tap-icon {
+  display: inline-block;
+  font-size: 1.3em;
+  animation: companion-tap 1.5s ease-in-out infinite;
+}
+@keyframes companion-tap {
+  50% { opacity: .4; transform: translateY(-.16em); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .companion-tap-icon { animation: none; }
+}

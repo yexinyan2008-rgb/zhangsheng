@@ -9,13 +9,13 @@
   const form = document.querySelector('#companion-avatar-form');
   const photo = document.querySelector('#companion-photo');
   const status = document.querySelector('#companion-status');
-  const makeActions = document.querySelector('#companion-make-actions');
   const reset = document.querySelector('#companion-reset');
   const submit = form.querySelector('button[type=submit]');
   const defaultSrc = avatar.getAttribute('src');
   const defaultAlt = avatar.alt;
   const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
   const jobKey = 'zhangsheng.companion.job';
+  const failureKey = 'zhangsheng.companion.last-failure';
   const savedKey = 'zhangsheng.companion.saved';
   const recovery = new URLSearchParams(location.hash.slice(1)).get('restore-companion');
   if (/^[a-f0-9]{64}$/.test(recovery || '')) {
@@ -28,7 +28,6 @@
   let customSize;
   let defaultIdle = defaultSrc;
   let customExtra = [];
-  let actionTimer;
   let playing = false;
   let firstMotion = true;
   let lastMotion;
@@ -108,8 +107,11 @@
       }
       if (!response.ok) {
         const result = await response.json().catch(() => ({}));
-        if (response.status === 404 || response.status === 422) forgetJob();
         const message = result.error || '暂时无法查看形象，请稍后再打开管家。';
+        if (response.status === 404 || response.status === 422) {
+          localStorage.setItem(failureKey, message);
+          forgetJob();
+        }
         status.textContent = response.status === 422 && photo.files.length
           ? message + ' 已保留选中的照片，可以直接再点「生成形象」。'
           : message;
@@ -120,6 +122,7 @@
         await showSavedImage(image, () => id === job);
         if (id !== job) return;
         localStorage.setItem(savedKey, id);
+        localStorage.removeItem(failureKey);
         customExtra = [];
         void loadActions(id);
         forgetJob();
@@ -160,12 +163,11 @@
     defaultExtra = await Promise.all(Array.from({ length: 5 }, (_, index) => {
       ctx.clearRect(0, 0, row.width, row.height);
       ctx.drawImage(sheet, 0, -index * row.height);
-      return fitFrames(splitFrames(row, 3, false), standing, index === 2, index === 1 || index === 4);
+      return fitFrames(splitFrames(row, 3, false), standing, index === 2);
     }));
   }).catch(() => {});
 
   async function loadActions(id) {
-    clearTimeout(actionTimer);
     const endpoint = '/api/companion/actions';
     const headers = { 'X-Companion-Job': id };
     const standing = customSize;
@@ -174,55 +176,24 @@
     try {
       const results = await Promise.all(Array.from({ length: 5 }, async (_, index) => {
         const response = await fetch(endpoint + '/' + index, { headers });
-        if (response.status === 202) return { pending: true };
-        if (response.status !== 200) return {};
+        if (response.status !== 200) return null;
         const url = URL.createObjectURL(await response.blob());
         try {
           const sheet = await loadSheet(url);
           const frames = sheet.naturalWidth === 2 * sheet.naturalHeight
-            ? await fitFrames(splitFrames(sheet, 4, false).slice(1), standing, index === 2, index === 1 || index === 4)
-            : [idle, ...(await fitFrames(splitFrames(sheet, 1, false), standing, index === 2, index === 1 || index === 4)), idle];
-          return { frames };
+            ? await fitFrames(splitFrames(sheet, 4, false).slice(1), standing, index === 2)
+            : [idle, ...(await fitFrames(splitFrames(sheet, 1, false), standing, index === 2)), idle];
+          return frames;
         } finally {
           URL.revokeObjectURL(url);
         }
       }));
       if (localStorage.getItem(savedKey) !== id) return;
-      customExtra = results.map(result => result.frames).filter(Boolean);
-      const pending = results.some(result => result.pending);
-      makeActions.hidden = customExtra.length === 5;
-      makeActions.disabled = pending;
-      makeActions.textContent = pending ? '正在制作动作…' : '为这个管家生成五个动作';
-      if (pending) actionTimer = setTimeout(() => loadActions(id), 5000);
-      else if (status.textContent === '正在后台制作动作。') {
-        status.textContent = customExtra.length === 5
-          ? '五个动作做好了。'
-          : '已加入 ' + customExtra.length + ' 个动作，可以重试未完成的动作。';
-      }
+      customExtra = results.filter(Boolean);
     } catch {
-      if (localStorage.getItem(savedKey) === id) makeActions.disabled = false;
+      // The saved portrait remains usable independently of its action files.
     }
   }
-
-  makeActions?.addEventListener('click', async () => {
-    const id = localStorage.getItem(savedKey);
-    if (!id || makeActions.disabled) return;
-    makeActions.disabled = true;
-    try {
-      const response = await fetch('/api/companion/actions', {
-        method: 'POST', headers: { 'X-Companion-Job': id },
-      });
-      if (response.status !== 202) {
-        const result = await response.json();
-        throw new Error(result.error);
-      }
-      status.textContent = '正在后台制作动作。';
-      await loadActions(id);
-    } catch (error) {
-      status.textContent = error.message || '生成动作失败，请重试。';
-      makeActions.disabled = false;
-    }
-  });
 
   async function measureFrame(src) {
     const image = await loadSheet(src);
@@ -254,28 +225,13 @@
     const headWidths = spans
       .filter(row => row.y >= top + figureHeight * .12 && row.y <= top + figureHeight * .24)
       .map(row => row.width).sort((a, b) => a - b);
-    const neckStart = Math.round(figureHeight * .27);
-    const neckLimit = Math.round(figureHeight * .53);
-    const radius = Math.max(1, Math.round(figureHeight * .008));
-    let neck = Math.round(figureHeight * .38);
-    let narrowest = Infinity;
-    for (let y = neckStart; y <= neckLimit; y++) {
-      let widthSum = 0;
-      for (let offset = -radius; offset <= radius; offset++) {
-        widthSum += spans[y + offset]?.width ?? width;
-      }
-      if (widthSum < narrowest) {
-        neck = (spans[y]?.y ?? top + y) - top;
-        narrowest = widthSum;
-      }
-    }
     return {
-      image, left, top, neck, width: right - left + 1, height: figureHeight,
+      image, left, top, width: right - left + 1, height: figureHeight,
       head: headWidths[Math.floor(headWidths.length / 2)] || right - left + 1,
     };
   }
 
-  function drawFrame(frame, standing, bentPose = false, matchHeadRatio = false) {
+  function drawFrame(frame, standing, bentPose = false) {
     const canvas = document.createElement('canvas');
     canvas.width = 560;
     canvas.height = 520;
@@ -288,22 +244,14 @@
     const ctx = canvas.getContext('2d');
     const left = (canvas.width - width) / 2;
     const top = 494 - height;
-    if (matchHeadRatio) {
-      const headHeight = Math.round(height * standing.neck / standing.height);
-      ctx.drawImage(frame.image, frame.left, frame.top, frame.width, frame.neck,
-        left, top, width, headHeight);
-      ctx.drawImage(frame.image, frame.left, frame.top + frame.neck, frame.width, frame.height - frame.neck,
-        left, top + headHeight, width, height - headHeight);
-    } else {
-      ctx.drawImage(frame.image, frame.left, frame.top, frame.width, frame.height,
-        left, top, width, height);
-    }
+    ctx.drawImage(frame.image, frame.left, frame.top, frame.width, frame.height,
+      left, top, width, height);
     return canvas.toDataURL('image/png');
   }
 
-  async function fitFrames(sources, standing, bentPose, matchHeadRatio) {
+  async function fitFrames(sources, standing, bentPose) {
     const frames = await Promise.all(sources.map(measureFrame));
-    return frames.map(frame => drawFrame(frame, standing, bentPose, matchHeadRatio));
+    return frames.map(frame => drawFrame(frame, standing, bentPose));
   }
 
   function splitFrames(sheet, count, keyBackground) {
@@ -443,13 +391,12 @@
   reset.addEventListener('click', () => {
     forgetJob();
     localStorage.removeItem(savedKey);
+    localStorage.removeItem(failureKey);
     stopJump();
     customSrc = undefined;
     customFrames = undefined;
     customSize = undefined;
     customExtra = [];
-    clearTimeout(actionTimer);
-    makeActions.hidden = true;
     avatar.src = defaultIdle;
     avatar.alt = defaultAlt;
     reset.hidden = true;
@@ -465,6 +412,7 @@
       return;
     }
     setBusy(true);
+    localStorage.removeItem(failureKey);
     status.textContent = '正在上传照片，请等提交成功后再关闭网页。';
     const id = Array.from(crypto.getRandomValues(new Uint8Array(32)),
       byte => byte.toString(16).padStart(2, '0')).join('');
@@ -498,4 +446,5 @@
 
   void restoreSavedImage();
   if (job) void checkJob(job);
+  else status.textContent = localStorage.getItem(failureKey) || '';
 })();

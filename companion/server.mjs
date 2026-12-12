@@ -23,23 +23,7 @@ function makeTransparent(png, single = false) {
   });
 }
 
-const actionScript = fileURLToPath(new URL('action-references.py', import.meta.url));
-const actionVersion = 'grounded-v3';
-
-function extractStandingReference(png) {
-  return new Promise((resolve, reject) => {
-    const child = execFile(process.env.COMPANION_PYTHON || 'python3', [actionScript], {
-      maxBuffer: 12 * 1024 ** 2, timeout: 20_000,
-    }, (error, json) => {
-      if (error) return reject(error);
-      try { resolve(JSON.parse(json)); } catch (parseError) { reject(parseError); }
-    });
-    child.stdin.on('error', () => {});
-    child.stdin.end(png);
-  });
-}
-
-const actionPathFor = (id, index) => join(jobDir, id + '.' + actionVersion + '-' + index + '.png');
+const actionPathFor = (id, index) => join(jobDir, id + '.grounded-v3-' + index + '.png');
 
 const maxBytes = 5 * 1024 ** 2;
 const [prompt, proportionsReference, faceStyleReference] = await Promise.all([
@@ -184,10 +168,21 @@ async function completeJob(id, pending, input) {
   let failure = '上次生成没有完成，请重试。';
   try {
     const png = await requestSprite(input);
-    const transparentPng = await makeTransparent(png).catch(error => {
-      failure = '这次没能得到透明背景的动作图，请重新生成。';
-      throw error;
-    });
+    let transparentPng;
+    try {
+      transparentPng = await makeTransparent(png);
+    } catch {
+      failure = '这次没能得到可用的透明形象，请重新生成。';
+      const content = input.input.messages[0].content;
+      const standingPrompt = prompt.split('输出一张横向四格')[0]
+        + '只输出一个独立的全身站姿角色。完整头脚，四周留空，使用均匀纯洋红色 #FF00FF 背景供去底。没有阴影、文字或边框。';
+      const standingPng = await requestSprite({
+        ...input,
+        input: { messages: [{ role: 'user', content: [...content.slice(0, -1), { text: standingPrompt }] }] },
+        parameters: { ...input.parameters, size: '1024*1024' },
+      });
+      transparentPng = await makeTransparent(standingPng, true);
+    }
     await writeFile(join(jobDir, id + '.png'), transparentPng, { mode: 0o600 });
   } catch (error) {
     if (error.name === 'TimeoutError') {
@@ -225,69 +220,10 @@ async function jobResult(res, id) {
   return json(res, 404, '生成记录已过期，请重新提交照片。');
 }
 
-const actions = [
-  '挥手：右手举到脸旁，掌心向前，左手放松',
-  '拍手：双手在胸前拍合，手掌相对',
-  '鞠躬：腰部前倾、低头，双手交叠于身前',
-  '点赞：一只手竖起拇指，另一只手放松',
-  '思考：一只手食指轻抵下巴、微微歪头，另一只手放松',
-];
-const actionJobs = new Set();
-
-async function generateActions(id, reference) {
-  actionJobs.add(id);
-  try {
-    const idle = await extractStandingReference(reference);
-    async function createMotion(motion, index) {
-      const path = actionPathFor(id, index);
-      if (await stat(path).catch(() => null)) return;
-      const text = '只输出一个全身角色和一个姿势，不要多格或多个角色。沿用图1的脸、服装、画风和比例。'
-        + '严格保留输入图中的格纹、领口和发型等特征，禁止改变角色身份或服装。'
-        + '只画这个动作的关键姿势：' + motion
-        + '。双脚着地，绝不腾空、跳跃或加入其他动作。'
-        + '纯洋红色 #FF00FF 均匀背景，无地面、阴影、装饰和文字，四周留白。';
-      try {
-        const png = await requestSprite({
-          model,
-          input: { messages: [{ role: 'user', content: [
-            { image: 'data:image/png;base64,' + idle },
-            { text },
-          ] }] },
-          parameters: { n: 1, size: '1024*1024', prompt_extend: false, watermark: false },
-        });
-        await writeFile(path, await makeTransparent(png, true), { mode: 0o600 });
-      } catch (error) {
-        console.error('Companion action rejected:', index, error.message);
-      }
-    }
-    for (let offset = 0; offset < actions.length; offset += 2) {
-      await Promise.all(actions.slice(offset, offset + 2).map((motion, index) => createMotion(motion, offset + index)));
-    }
-  } catch (error) {
-    console.error('Companion action reference rejected:', error.name);
-  } finally {
-    actionJobs.delete(id);
-  }
-}
-
 async function actionResult(req, res, id, index) {
-  if (req.method === 'POST') {
-    if (!key) return json(res, 503, '生图服务暂未启用。');
-    if (req.headers.origin !== (process.env.COMPANION_ORIGIN || 'http://' + req.headers.host)) {
-      return json(res, 403, '请从掌声主页制作动作。');
-    }
-    if (actionJobs.has(id)) return res.writeHead(202).end();
-    if (actionJobs.size) return json(res, 429, '正在制作其他动作，请稍后再试。');
-    const reference = await readFile(join(jobDir, id + '.png')).catch(() => null);
-    if (!reference) return json(res, 404, '没有找到保存的管家。');
-    if (actionJobs.has(id)) return res.writeHead(202).end();
-    if (actionJobs.size) return json(res, 429, '正在制作其他动作，请稍后再试。');
-    void generateActions(id, reference);
-    return res.writeHead(202).end();
-  }
-  if (req.method !== 'GET' || !/^[0-4]$/.test(index || '')) return res.writeHead(405).end();
+  if (req.method !== 'GET' || !index) return res.writeHead(405).end();
   const png = await readFile(actionPathFor(id, index)).catch(() => null);
-  if (!png) return res.writeHead(actionJobs.has(id) ? 202 : 404, { 'Cache-Control': 'no-store' }).end();
+  if (!png) return res.writeHead(404, { 'Cache-Control': 'no-store' }).end();
   res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }).end(png);
 }
 
