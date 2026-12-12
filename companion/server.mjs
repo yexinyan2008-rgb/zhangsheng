@@ -23,6 +23,25 @@ function makeTransparent(png) {
   });
 }
 
+const actionScript = fileURLToPath(new URL('action-references.py', import.meta.url));
+const actionSheet = await readFile(new URL('extra-poses.png', import.meta.url));
+const actionVersion = 'grounded-v2';
+
+function extractActionReferences(png, mode) {
+  return new Promise((resolve, reject) => {
+    const child = execFile(process.env.COMPANION_PYTHON || 'python3', [actionScript, mode], {
+      maxBuffer: 12 * 1024 ** 2, timeout: 20_000,
+    }, (error, json) => {
+      if (error) return reject(error);
+      try { resolve(JSON.parse(json)); } catch (parseError) { reject(parseError); }
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(png);
+  });
+}
+
+const actionPathFor = (id, index) => join(jobDir, id + '.' + actionVersion + '-' + index + '.png');
+
 const maxBytes = 5 * 1024 ** 2;
 const [prompt, proportionsReference, faceStyleReference] = await Promise.all([
   readFile(new URL('avatar-prompt.txt', import.meta.url), 'utf8'),
@@ -219,17 +238,26 @@ const actionJobs = new Set();
 async function generateActions(id, reference) {
   actionJobs.add(id);
   try {
+    const [idle, templates] = await Promise.all([
+      extractActionReferences(reference, 'idle'),
+      extractActionReferences(actionSheet, 'poses'),
+    ]);
     for (const [index, motion] of actions.entries()) {
-      const path = join(jobDir, id + '.action-' + index + '.png');
+      const path = actionPathFor(id, index);
       if (await stat(path).catch(() => null)) continue;
-      const text = '用参考图第一个站立人物的脸、服装和画风，画同一个角色的横向四格动作图。'
-        + '四格等宽，从左到右依次是直立待机和以下三个动作姿势：' + motion
-        + '。每格只能有一名同样比例的完整全身角色，四周留空，手脚不跨格。'
-        + '使用均匀纯洋红色 #FF00FF 底供后端抠图。不要边框、投影、文字和背景物。';
+      const text = '制作横向四格的全身角色动作表。参考图1只有站姿，仅决定人物身份、服装和五官。'
+        + '参考图2有三个小人，仅决定第2、3、4格的身体姿势和手势，不继承红斗篷或外观。'
+        + '第1格画图1的待机站姿；接下来的三格只做同一个指定动作：' + motion + '。'
+        + '四格人物双脚都接触同一水平线，严禁跳跃、腾空、弹跳、屈膝蓄力和落地；严禁加入其他动作。'
+        + '四格同样大小、居中且各有留白，手脚不出格。均匀纯洋红色 #FF00FF 底，无底座、影子、分割线、文字或背景物。';
       try {
         const png = await requestSprite({
           model,
-          input: { messages: [{ role: 'user', content: [asImage(reference, 'image/png'), { text }] }] },
+          input: { messages: [{ role: 'user', content: [
+            { image: 'data:image/png;base64,' + idle },
+            { image: 'data:image/png;base64,' + templates[index] },
+            { text },
+          ] }] },
           parameters: { n: 1, size: '2048*1024', prompt_extend: false, watermark: false },
         });
         const transparent = await makeTransparent(png);
@@ -238,6 +266,8 @@ async function generateActions(id, reference) {
         console.error('Companion action rejected:', index, error.message);
       }
     }
+  } catch (error) {
+    console.error('Companion action reference rejected:', error.name);
   } finally {
     actionJobs.delete(id);
   }
@@ -259,7 +289,7 @@ async function actionResult(req, res, id, index) {
     return res.writeHead(202).end();
   }
   if (req.method !== 'GET' || !/^[0-4]$/.test(index || '')) return res.writeHead(405).end();
-  const png = await readFile(join(jobDir, id + '.action-' + index + '.png')).catch(() => null);
+  const png = await readFile(actionPathFor(id, index)).catch(() => null);
   if (!png) return res.writeHead(actionJobs.has(id) ? 202 : 404, { 'Cache-Control': 'no-store' }).end();
   res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }).end(png);
 }

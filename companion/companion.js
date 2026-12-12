@@ -28,7 +28,10 @@
   let customExtra = [];
   let actionTimer;
   let playing = false;
-  let nextAction = 0;
+  let firstMotion = true;
+  let lastMotion;
+  let remaining = [];
+  let actionSignature;
   let timer;
   let job = localStorage.getItem(jobKey);
 
@@ -272,15 +275,31 @@
     if (playing) return;
     const frames = customSrc ? customFrames : defaultFrames;
     const extra = customSrc ? customExtra : defaultExtra;
-    const actions = extra.map(frames => ({ frames, order: [0, 1, 2], durations: [200, 320, 240] }));
-    if (frames) actions.push({ frames, order: [1, 2, 3], durations: [140, 260, 150], jump: true });
-    if (reduceMotion.matches || !actions.length) {
-      animation?.cancel();
-      animation = avatar.animate([{ opacity: 1 }, { opacity: .75 }, { opacity: 1 }], 260);
-      return;
+    const actions = extra.map((frames, index) => ({
+      name: String(index), frames, order: [0, 1, 2], durations: [200, 320, 240],
+    }));
+    const jump = frames
+      ? { name: 'jump', frames, order: [1, 2, 3], durations: [140, 260, 150], jump: true }
+      : null;
+    if (jump) actions.push(jump);
+    const signature = actions.map(action => action.name).join(',');
+    if (actionSignature !== signature) {
+      actionSignature = signature;
+      remaining = [];
     }
-    const action = actions[nextAction % actions.length];
-    nextAction += 1;
+    let action = firstMotion ? jump : null;
+    firstMotion = false;
+    if (!action) {
+      if (!remaining.length) remaining = actions.map(item => item.name);
+      const choices = remaining.filter(name => name !== lastMotion);
+      const available = choices.length ? choices : remaining;
+      const name = available[Math.floor(Math.random() * available.length)];
+      action = actions.find(item => item.name === name);
+    }
+    lastMotion = action.name;
+    remaining = remaining.length
+      ? remaining.filter(name => name !== action.name)
+      : actions.filter(item => item.name !== action.name).map(item => item.name);
     playing = true;
     function play(index) {
       const pose = action.order[index];
@@ -300,6 +319,9 @@
   });
 
   launch.addEventListener('click', () => {
+    firstMotion = true;
+    lastMotion = undefined;
+    remaining = [];
     if (job && !submit.disabled) void checkJob(job);
     if (!customSrc) void restoreSavedImage();
     document.dispatchEvent(new CustomEvent('companion:open', {
