@@ -2,13 +2,14 @@ import sys
 from statistics import median
 from PIL import Image
 
+single = sys.argv[1:] == ["single"]
 Image.MAX_IMAGE_PIXELS = 8_500_000
 with Image.open(sys.stdin.buffer) as source:
-    if source.width != 2 * source.height:
+    if not single and source.width != 2 * source.height:
         sys.exit("Expected a sprite sheet")
     sprite = source.convert("RGBA")
 
-columns, rows = 4, 1
+columns, rows = (1, 1) if single else (4, 1)
 for index in range(columns * rows):
     column, row = index % columns, index // columns
     box = (column * sprite.width // columns, row * sprite.height // rows,
@@ -33,7 +34,7 @@ for index in range(columns * rows):
 
 alpha = sprite.getchannel("A").point(lambda value: 255 if value > 36 else 0)
 pitch = sprite.width / 4
-for index in (1, 2, 3):
+for index in range(1, columns):
     center = round(index * pitch)
     spread = round(pitch * .35)
     if not any(alpha.crop((x - 1, 0, x + 2, sprite.height)).getbbox() is None

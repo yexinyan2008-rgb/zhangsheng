@@ -165,7 +165,11 @@
         if (response.status !== 200) return {};
         const url = URL.createObjectURL(await response.blob());
         try {
-          return { frames: splitFrames(await loadSheet(url), 4, false).slice(1) };
+          const sheet = await loadSheet(url);
+          const frames = sheet.naturalWidth === 2 * sheet.naturalHeight
+            ? splitFrames(sheet, 4, false).slice(1)
+            : [customSrc, splitFrames(sheet, 1, false)[0], customSrc];
+          return { frames };
         } finally {
           URL.revokeObjectURL(url);
         }

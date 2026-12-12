@@ -13,9 +13,9 @@ const endpoint = new URL('/api/v1/services/aigc/multimodal-generation/generation
 const asImage = (bytes, type) => ({ image: 'data:' + type + ';base64,' + bytes.toString('base64') });
 const transparencyScript = fileURLToPath(new URL('transparent-png.py', import.meta.url));
 
-function makeTransparent(png) {
+function makeTransparent(png, single = false) {
   return new Promise((resolve, reject) => {
-    const child = execFile(process.env.COMPANION_PYTHON || 'python3', [transparencyScript], {
+    const child = execFile(process.env.COMPANION_PYTHON || 'python3', [transparencyScript, ...(single ? ['single'] : [])], {
       encoding: 'buffer', maxBuffer: 12 * 1024 ** 2, timeout: 20_000,
     }, (error, stdout) => error ? reject(error) : resolve(stdout));
     child.stdin.on('error', () => {});
@@ -242,14 +242,14 @@ async function generateActions(id, reference) {
       extractActionReferences(reference, 'idle'),
       extractActionReferences(actionSheet, 'poses'),
     ]);
-    for (const [index, motion] of actions.entries()) {
+    async function createMotion(motion, index) {
       const path = actionPathFor(id, index);
-      if (await stat(path).catch(() => null)) continue;
-      const text = '制作横向四格的全身角色动作表。参考图1只有站姿，仅决定人物身份、服装和五官。'
-        + '参考图2有三个小人，仅决定第2、3、4格的身体姿势和手势，不继承红斗篷或外观。'
-        + '第1格画图1的待机站姿；接下来的三格只做同一个指定动作：' + motion + '。'
-        + '四格人物双脚都接触同一水平线，严禁跳跃、腾空、弹跳、屈膝蓄力和落地；严禁加入其他动作。'
-        + '四格同样大小、居中且各有留白，手脚不出格。均匀纯洋红色 #FF00FF 底，无底座、影子、分割线、文字或背景物。';
+      if (await stat(path).catch(() => null)) return;
+      const text = '只输出一个全身角色和一个姿势，不要多格或多个角色。沿用图1的脸、服装、画风和比例。'
+        + '图2只参考中间一格的身体和手部姿势，不继承其中的红斗篷和人物外观。'
+        + '只画这个动作的关键姿势：' + motion
+        + '。双脚着地，绝不腾空、跳跃或加入其他动作。'
+        + '纯洋红色 #FF00FF 均匀背景，无地面、阴影、装饰和文字，四周留白。';
       try {
         const png = await requestSprite({
           model,
@@ -258,13 +258,15 @@ async function generateActions(id, reference) {
             { image: 'data:image/png;base64,' + templates[index] },
             { text },
           ] }] },
-          parameters: { n: 1, size: '2048*1024', prompt_extend: false, watermark: false },
+          parameters: { n: 1, size: '1024*1024', prompt_extend: false, watermark: false },
         });
-        const transparent = await makeTransparent(png);
-        await writeFile(path, transparent, { mode: 0o600 });
+        await writeFile(path, await makeTransparent(png, true), { mode: 0o600 });
       } catch (error) {
         console.error('Companion action rejected:', index, error.message);
       }
+    }
+    for (let offset = 0; offset < actions.length; offset += 2) {
+      await Promise.all(actions.slice(offset, offset + 2).map((motion, index) => createMotion(motion, offset + index)));
     }
   } catch (error) {
     console.error('Companion action reference rejected:', error.name);
