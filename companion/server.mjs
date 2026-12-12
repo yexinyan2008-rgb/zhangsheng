@@ -24,12 +24,11 @@ function makeTransparent(png, single = false) {
 }
 
 const actionScript = fileURLToPath(new URL('action-references.py', import.meta.url));
-const actionSheet = await readFile(new URL('extra-poses.png', import.meta.url));
-const actionVersion = 'grounded-v2';
+const actionVersion = 'grounded-v3';
 
-function extractActionReferences(png, mode) {
+function extractStandingReference(png) {
   return new Promise((resolve, reject) => {
-    const child = execFile(process.env.COMPANION_PYTHON || 'python3', [actionScript, mode], {
+    const child = execFile(process.env.COMPANION_PYTHON || 'python3', [actionScript], {
       maxBuffer: 12 * 1024 ** 2, timeout: 20_000,
     }, (error, json) => {
       if (error) return reject(error);
@@ -227,26 +226,23 @@ async function jobResult(res, id) {
 }
 
 const actions = [
-  '挥手：抬手到脸旁、向外挥、收回',
-  '拍手：双掌张开、在胸前拍合、再张开',
-  '鞠躬：双手交叠站直、弯腰低头、直起身',
-  '点赞：收拳、竖起拇指、笑着保持',
-  '思考：抬食指、托腮歪头、竖起食指',
+  '挥手：右手举到脸旁，掌心向前，左手放松',
+  '拍手：双手在胸前拍合，手掌相对',
+  '鞠躬：腰部前倾、低头，双手交叠于身前',
+  '点赞：一只手竖起拇指，另一只手放松',
+  '思考：一只手食指轻抵下巴、微微歪头，另一只手放松',
 ];
 const actionJobs = new Set();
 
 async function generateActions(id, reference) {
   actionJobs.add(id);
   try {
-    const [idle, templates] = await Promise.all([
-      extractActionReferences(reference, 'idle'),
-      extractActionReferences(actionSheet, 'poses'),
-    ]);
+    const idle = await extractStandingReference(reference);
     async function createMotion(motion, index) {
       const path = actionPathFor(id, index);
       if (await stat(path).catch(() => null)) return;
       const text = '只输出一个全身角色和一个姿势，不要多格或多个角色。沿用图1的脸、服装、画风和比例。'
-        + '图2只参考中间一格的身体和手部姿势，不继承其中的红斗篷和人物外观。'
+        + '严格保留输入图中的格纹、领口和发型等特征，禁止改变角色身份或服装。'
         + '只画这个动作的关键姿势：' + motion
         + '。双脚着地，绝不腾空、跳跃或加入其他动作。'
         + '纯洋红色 #FF00FF 均匀背景，无地面、阴影、装饰和文字，四周留白。';
@@ -255,7 +251,6 @@ async function generateActions(id, reference) {
           model,
           input: { messages: [{ role: 'user', content: [
             { image: 'data:image/png;base64,' + idle },
-            { image: 'data:image/png;base64,' + templates[index] },
             { text },
           ] }] },
           parameters: { n: 1, size: '1024*1024', prompt_extend: false, watermark: false },
