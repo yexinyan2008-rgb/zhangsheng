@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="掌声为长辈提供微信和支付宝模拟练习，支持普通话和台语教学播报。">
 <title>掌声 · 手机练习</title>
+<link rel="stylesheet" href="companion/companion.css">
+<script defer src="companion/companion.js?v=3"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; background: #f1f6fb; color: #102d44; font: 1.125rem/1.6 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
@@ -36,6 +38,7 @@
   <section class="hero" aria-labelledby="title">
     <h1 id="title">手机操作，先练一遍</h1>
     <p>想自己给家人打视频，或先熟悉家里的水电费怎么交？选一门课，跟着提示一步一步练。课程支持普通话和台语播报。</p>
+    <button class="companion-launch" type="button" id="companion-launch" aria-haspopup="dialog">召唤伴学管家</button>
   </section>
   <h2 id="course-title">今天想练什么？</h2>
   <section class="courses" aria-labelledby="course-title">
@@ -54,5 +57,25 @@
   </section>
 </main>
 <footer class="wrap">这里是模拟练习。点击操作不会真的发送消息、拨打电话或扣款。</footer>
+<dialog id="companion-dialog" aria-labelledby="companion-title">
+  <form method="dialog" class="companion-close"><button type="submit" autofocus>关闭</button></form>
+  <h2 id="companion-title">掌声伴学管家</h2>
+  <button id="companion-avatar-button" type="button" aria-label="让伴学管家做一个动作"><img id="companion-image" src="companion/default.png" alt="穿红色怪兽斗篷、挥手打招呼的伴学管家"></button>
+  <p class="companion-motion-hint">点一下管家，看它做一个动作</p>
+  <p>您好！今天想练微信，还是学交水电费？</p>
+  <div id="companion-chat"></div>
+  <details>
+    <summary>用家人照片制作管家</summary>
+    <form id="companion-avatar-form">
+      <label for="companion-photo">选一张经家人同意使用、衣服看得清楚的照片（JPEG、PNG 或 WebP，最多 5 MB）</label>
+      <input id="companion-photo" type="file" accept="image/jpeg,image/png,image/webp" required>
+      <p>点「生成形象」后，照片会发给阿里云百炼，作为服装参考。</p>
+      <button type="submit">生成形象</button>
+      <button type="button" id="companion-reset" hidden>换回默认形象</button>
+    </form>
+    <button type="button" id="companion-make-actions" hidden>为这个管家生成五个动作</button>
+    <p id="companion-status" role="status"></p>
+  </details>
+</dialog>
 </body>
 </html>
