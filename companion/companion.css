@@ -35,6 +35,9 @@
   touch-action: manipulation;
 }
 .companion-motion-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   margin-bottom: .65rem;
   color: #694a3c;
   text-align: center;
