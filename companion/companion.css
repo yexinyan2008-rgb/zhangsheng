@@ -110,3 +110,13 @@
   cursor: pointer;
 }
 #site-settings button[value="save"] { background: #123652; color: white; }
+
+#site-companion-choice {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-bottom: .65rem;
+  padding: .2rem .45rem;
+  font: inherit;
+}
+#site-settings button:disabled { opacity: .65; cursor: default; }

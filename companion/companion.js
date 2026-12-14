@@ -13,6 +13,7 @@
 
   settingsButton.addEventListener('click', () => {
     settingsForm.elements.gender.value = titles.has(gender) ? gender : '';
+    refreshCompanionChoices();
     settings.showModal();
   });
   settingsForm.addEventListener('submit', event => {
@@ -20,6 +21,8 @@
     gender = settingsForm.elements.gender.value;
     localStorage.setItem(genderKey, gender);
     updateGreeting();
+    const choice = settingsForm.elements.companion.value;
+    if (choice !== (localStorage.getItem(savedKey) || '')) selectCompanion(choice);
   });
   updateGreeting();
 
@@ -39,10 +42,15 @@
   const defaultAlt = avatar.alt;
   const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
   const jobKey = 'zhangsheng.companion.job';
+  const keepSelectionKey = 'zhangsheng.companion.keep-selection';
   const failureKey = 'zhangsheng.companion.last-failure';
   const savedKey = 'zhangsheng.companion.saved';
+  const libraryKey = 'zhangsheng.companion.library';
+  const validId = /^[a-f0-9]{64}$/;
   const recovery = new URLSearchParams(location.hash.slice(1)).get('restore-companion');
-  if (/^[a-f0-9]{64}$/.test(recovery || '')) {
+  rememberCompanion(localStorage.getItem(savedKey));
+  if (validId.test(recovery || '')) {
+    rememberCompanion(recovery);
     localStorage.setItem(savedKey, recovery);
     history.replaceState(null, '', location.pathname + location.search);
   }
@@ -59,6 +67,54 @@
   let actionSignature;
   let timer;
   let job = localStorage.getItem(jobKey);
+
+  function companionLibrary() {
+    try {
+      const ids = JSON.parse(localStorage.getItem(libraryKey) || '[]');
+      return Array.isArray(ids) ? ids.filter(id => typeof id === 'string' && validId.test(id)) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function rememberCompanion(id) {
+    if (!id || !validId.test(id)) return;
+    const ids = companionLibrary();
+    if (!ids.includes(id)) localStorage.setItem(libraryKey, JSON.stringify([...ids, id]));
+  }
+
+  function refreshCompanionChoices() {
+    const choice = settingsForm.elements.companion;
+    const saved = localStorage.getItem(savedKey) || '';
+    choice.replaceChildren(new Option('初始红斗篷', ''));
+    companionLibrary().forEach((id, index) => choice.add(new Option('已保存形象 ' + (index + 1), id)));
+    choice.value = saved;
+  }
+
+  function selectCompanion(id) {
+    if (job) localStorage.setItem(keepSelectionKey, job);
+    if (id) {
+      localStorage.setItem(savedKey, id);
+      void restoreSavedImage();
+      return;
+    }
+    localStorage.removeItem(savedKey);
+    stopJump();
+    customSrc = undefined;
+    customFrames = undefined;
+    customSize = undefined;
+    customExtra = [];
+    avatar.src = defaultIdle;
+    avatar.alt = defaultAlt;
+    reset.hidden = true;
+  }
+
+  document.querySelector('#site-remake-companion').addEventListener('click', () => {
+    settings.close();
+    launch.click();
+    document.querySelector('#companion-creation').open = true;
+    if (!photo.disabled) photo.focus();
+  });
 
   function setBusy(busy) {
     submit.disabled = photo.disabled = reset.disabled = busy;
@@ -91,6 +147,7 @@
       customSize = standing;
       customFrames = frames;
       customSrc = idle;
+      customExtra = [];
       avatar.src = customSrc;
     } finally {
       URL.revokeObjectURL(source);
@@ -143,8 +200,19 @@
         const image = await response.blob();
         if (id !== job) return;
         if (!imageTypes.includes(image.type)) throw new Error('Unexpected response');
-        await showSavedImage(image, () => id === job);
+        const shouldKeep = () => localStorage.getItem(keepSelectionKey) === id;
+        if (!shouldKeep()) await showSavedImage(image, () => id === job && !shouldKeep());
         if (id !== job) return;
+        if (shouldKeep()) {
+          rememberCompanion(id);
+          localStorage.removeItem(keepSelectionKey);
+          forgetJob();
+          form.reset();
+          status.textContent = '新形象已保存。可在设置中选用。';
+          setBusy(false);
+          return;
+        }
+        rememberCompanion(id);
         localStorage.setItem(savedKey, id);
         localStorage.removeItem(failureKey);
         customExtra = [];
@@ -415,18 +483,8 @@
   });
 
   reset.addEventListener('click', () => {
-    forgetJob();
-    localStorage.removeItem(savedKey);
-    localStorage.removeItem(failureKey);
-    stopJump();
-    customSrc = undefined;
-    customFrames = undefined;
-    customSize = undefined;
-    customExtra = [];
-    avatar.src = defaultIdle;
-    avatar.alt = defaultAlt;
-    reset.hidden = true;
-    status.textContent = '已换回默认形象。';
+    selectCompanion('');
+    status.textContent = '已换回初始红斗篷。之前的形象仍可在设置中选回。';
     photo.focus();
   });
 

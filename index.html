@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="掌声为长辈提供微信和支付宝模拟练习，支持普通话和台语教学播报。">
 <title>掌声 · 手机练习</title>
-<link rel="stylesheet" href="companion/companion.css?v=4">
-<script defer src="companion/companion.js?v=9"></script>
+<link rel="stylesheet" href="companion/companion.css?v=5">
+<script defer src="companion/companion.js?v=10"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; background: #f1f6fb; color: #102d44; font: 1.125rem/1.6 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
@@ -71,6 +71,14 @@
       <label><input type="radio" name="gender" value="male"> 男</label>
       <label><input type="radio" name="gender" value="" checked> 暂不设置</label>
     </fieldset>
+    <fieldset>
+      <legend>小管家形象</legend>
+      <label for="site-companion-choice">更换形象</label>
+      <select id="site-companion-choice" name="companion">
+        <option value="">初始红斗篷</option>
+      </select>
+      <button id="site-remake-companion" type="button">重制小管家</button>
+    </fieldset>
     <button type="submit" value="save">保存</button>
     <button type="submit" value="cancel">取消</button>
   </form>
@@ -82,7 +90,7 @@
   <p class="companion-motion-hint"><span class="companion-tap-icon" aria-hidden="true">👆</span><span>戳一戳小管家</span></p>
   <p id="companion-greeting">您好，我是您的小管家</p>
   <div id="companion-chat"></div>
-  <details>
+  <details id="companion-creation">
     <summary>用家人照片制作小管家</summary>
     <form id="companion-avatar-form">
       <label for="companion-photo">选一张经家人同意使用、衣服看得清楚的照片（JPEG、PNG 或 WebP，最多 5 MB）</label>
