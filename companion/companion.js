@@ -1,4 +1,28 @@
 (() => {
+  const settingsButton = document.querySelector('#site-settings-button');
+  const settings = document.querySelector('#site-settings');
+  const settingsForm = document.querySelector('#site-settings-form');
+  const greeting = document.querySelector('#companion-greeting');
+  const genderKey = 'zhangsheng.settings.gender';
+  const titles = new Map([['female', '奶奶'], ['male', '爷爷']]);
+  let gender = localStorage.getItem(genderKey) || '';
+
+  function updateGreeting() {
+    greeting.textContent = (titles.get(gender) || '') + '您好，我是您的小管家';
+  }
+
+  settingsButton.addEventListener('click', () => {
+    settingsForm.elements.gender.value = titles.has(gender) ? gender : '';
+    settings.showModal();
+  });
+  settingsForm.addEventListener('submit', event => {
+    if (event.submitter?.value !== 'save') return;
+    gender = settingsForm.elements.gender.value;
+    localStorage.setItem(genderKey, gender);
+    updateGreeting();
+  });
+  updateGreeting();
+
   const launch = document.querySelector('#companion-launch');
   const dialog = document.querySelector('#companion-dialog');
   launch.addEventListener('click', () => {
@@ -71,7 +95,7 @@
     } finally {
       URL.revokeObjectURL(source);
     }
-    avatar.alt = '根据家人照片生成的 Q 版伴学管家';
+    avatar.alt = '根据家人照片生成的 Q 版伴学小管家';
     reset.hidden = false;
   }
 
@@ -107,7 +131,7 @@
       }
       if (!response.ok) {
         const result = await response.json().catch(() => ({}));
-        const message = result.error || '暂时无法查看形象，请稍后再打开管家。';
+        const message = result.error || '暂时无法查看形象，请稍后再打开小管家。';
         if (response.status === 404 || response.status === 422) {
           localStorage.setItem(failureKey, message);
           forgetJob();
@@ -127,10 +151,10 @@
         void loadActions(id);
         forgetJob();
         form.reset();
-        status.textContent = '形象做好了，已换到管家上。';
+        status.textContent = '形象做好了，已换到小管家上。';
       }
     } catch {
-      status.textContent = '暂时连不上生图服务，请稍后再打开管家查看。';
+      status.textContent = '暂时连不上生图服务，请稍后再打开小管家查看。';
     }
     setBusy(false);
   }
@@ -139,15 +163,8 @@
   let animation;
   let frameTimer;
   let defaultFrames;
-  const defaultSize = measureFrame(defaultSrc);
-  Promise.all([defaultSize, loadSheet('companion/jump-poses.png')]).then(async ([standing, sheet]) => {
-    const idle = drawFrame(standing, standing);
-    defaultFrames = [idle, ...await fitFrames(splitFrames(sheet, 3, false), standing, true)];
-    defaultIdle = idle;
-    if (!customSrc && !playing) avatar.src = defaultIdle;
-  }).catch(() => {});
-
   let defaultExtra = [];
+
   async function loadSheet(source) {
     const sheet = new Image();
     sheet.src = source;
@@ -155,15 +172,28 @@
     return sheet;
   }
 
-  Promise.all([loadSheet('companion/extra-poses.png'), defaultSize]).then(async ([sheet, standing]) => {
-    const row = document.createElement('canvas');
-    row.width = sheet.naturalWidth;
-    row.height = sheet.naturalHeight / 5;
-    const ctx = row.getContext('2d');
-    defaultExtra = await Promise.all(Array.from({ length: 5 }, (_, index) => {
-      ctx.clearRect(0, 0, row.width, row.height);
-      ctx.drawImage(sheet, 0, -index * row.height);
-      return fitFrames(splitFrames(row, 3, false), standing, index === 2);
+  async function prepareGroundedAction(sheet, standing, idle, index) {
+    const bow = index === 2;
+    if (sheet.naturalWidth === 2 * sheet.naturalHeight) {
+      return fitFrames(splitFrames(sheet, 4, false).slice(1), standing, bow);
+    }
+    const [pose] = await fitFrames(splitFrames(sheet, 1, false), standing, bow);
+    return [idle, pose, idle];
+  }
+
+  const defaultSize = measureFrame(defaultSrc).then(standing => {
+    defaultIdle = drawFrame(standing, standing);
+    if (!customSrc && !playing) avatar.src = defaultIdle;
+    return standing;
+  });
+  Promise.all([defaultSize, loadSheet('companion/jump-poses.png?v=2')]).then(async ([standing, sheet]) => {
+    defaultFrames = [defaultIdle, ...await fitFrames(splitFrames(sheet, 4, false).slice(1), standing, true)];
+  }).catch(() => {});
+
+  defaultSize.then(async standing => {
+    defaultExtra = await Promise.all(Array.from({ length: 5 }, async (_, index) => {
+      const sheet = await loadSheet('companion/default-action-' + index + '.png');
+      return prepareGroundedAction(sheet, standing, defaultIdle, index);
     }));
   }).catch(() => {});
 
@@ -179,11 +209,7 @@
         if (response.status !== 200) return null;
         const url = URL.createObjectURL(await response.blob());
         try {
-          const sheet = await loadSheet(url);
-          const frames = sheet.naturalWidth === 2 * sheet.naturalHeight
-            ? await fitFrames(splitFrames(sheet, 4, false).slice(1), standing, index === 2)
-            : [idle, ...(await fitFrames(splitFrames(sheet, 1, false), standing, index === 2)), idle];
-          return frames;
+          return await prepareGroundedAction(await loadSheet(url), standing, idle, index);
         } finally {
           URL.revokeObjectURL(url);
         }

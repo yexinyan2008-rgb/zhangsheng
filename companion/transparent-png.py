@@ -1,6 +1,7 @@
 import sys
 from statistics import median
-from PIL import Image
+from collections import deque
+from PIL import Image, ImageChops, ImageFilter
 
 single = sys.argv[1:] == ["single"]
 Image.MAX_IMAGE_PIXELS = 8_500_000
@@ -31,6 +32,41 @@ for index in range(columns * rows):
     counts = cell.histogram()
     if counts[0] < width * height * .12 or not cell.getbbox():
         sys.exit("Could not isolate every pose on a transparent background")
+
+if single:
+    # Isolate the main silhouette so chroma-key speckles do not influence framing.
+    width, height = sprite.size
+    alpha = sprite.getchannel("A")
+    opaque = bytearray(alpha.point(lambda value: 1 if value >= 96 else 0).tobytes())
+    largest = []
+    for start, pixel in enumerate(opaque):
+        if not pixel:
+            continue
+        pending = deque([start])
+        opaque[start] = 0
+        component = []
+        while pending:
+            index = pending.popleft()
+            component.append(index)
+            x, y = index % width, index // width
+            for neighbor in (
+                index - 1 if x else -1,
+                index + 1 if x < width - 1 else -1,
+                index - width if y else -1,
+                index + width if y < height - 1 else -1,
+            ):
+                if neighbor >= 0 and opaque[neighbor]:
+                    opaque[neighbor] = 0
+                    pending.append(neighbor)
+        if len(component) > len(largest):
+            largest = component
+    if len(largest) < width * height * .02:
+        sys.exit("No full character silhouette found")
+    mask = bytearray(width * height)
+    for index in largest:
+        mask[index] = 255
+    border = Image.frombytes("L", (width, height), bytes(mask)).filter(ImageFilter.MaxFilter(5))
+    sprite.putalpha(ImageChops.multiply(alpha, border))
 
 alpha = sprite.getchannel("A").point(lambda value: 255 if value > 36 else 0)
 pitch = sprite.width / 4

@@ -65,7 +65,7 @@ function json(res, status, error) {
 }
 
 async function generate(req, res, id) {
-  if (!key) return json(res, 503, '暂未启用照片生图，您可以继续使用默认管家。');
+  if (!key) return json(res, 503, '暂未启用照片生图，您可以继续使用默认小管家。');
   const origin = req.headers.origin;
   const allowedOrigin = process.env.COMPANION_ORIGIN || 'http://' + req.headers.host;
   if (origin !== allowedOrigin) return json(res, 403, '请从掌声主页提交照片。');
@@ -243,7 +243,7 @@ const server = createServer(async (req, res) => {
     return json(res, 405, '请从主页提交照片。');
   }
   const file = path === '/' ? '/index.html' : path;
-  const publicFile = /^\/(?:index\.html|wechat\.html|alipay\.html|wechat-icon\.jpg|alipay-icon\.png|companion\/(?:companion\.(?:css|js)|(?:default|jump-poses|extra-poses)\.png)|audio\/[\w-]+\.wav)$/;
+  const publicFile = /^\/(?:index\.html|wechat\.html|alipay\.html|wechat-icon\.jpg|alipay-icon\.png|companion\/(?:companion\.(?:css|js)|(?:default|jump-poses|default-action-[0-4])\.png)|audio\/[\w-]+\.wav)$/;
   if (!['GET', 'HEAD'].includes(req.method) || !publicFile.test(file)) {
     return json(res, 404, '没有找到这个页面。');
   }

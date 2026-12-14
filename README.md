@@ -3,9 +3,9 @@
 copyright 11
 
 
-## 掌声伴学管家
+## 掌声伴学小管家
 
-打开主页，点击「召唤伴学管家」即可使用默认形象。静态托管可以使用默认管家和两门课程。照片生图需要 Node.js 22+ 后端，使用以下命令运行整站。
+打开主页，点击「召唤伴学小管家」即可使用默认形象。静态托管可以使用默认小管家和两门课程。照片生图需要 Node.js 22+ 后端，使用以下命令运行整站。
 
 ```sh
 node companion/server.mjs
@@ -15,4 +15,4 @@ node companion/server.mjs
 
 ### 对话模型接入
 
-主页打开管家时，会向 `document` 发出 `companion:open` 事件。`event.detail.panel` 是对话组件挂载区，`event.detail.avatar` 是当前管家图片元素。对话组件可监听该事件并在首次打开时挂载输入区，调用组员的服务端模型接口。关闭时会发出 `companion:close`，可用于停止语音或取消请求。照片生图和对话服务可独立部署。
+主页打开小管家时，会向 `document` 发出 `companion:open` 事件。`event.detail.panel` 是对话组件挂载区，`event.detail.avatar` 是当前小管家图片元素。对话组件可监听该事件并在首次打开时挂载输入区，调用组员的服务端模型接口。关闭时会发出 `companion:close`，可用于停止语音或取消请求。照片生图和对话服务可独立部署。

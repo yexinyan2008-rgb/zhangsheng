@@ -68,3 +68,45 @@
 @media (prefers-reduced-motion: reduce) {
   .companion-tap-icon { animation: none; }
 }
+
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#site-settings-button {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  min-height: 2.75rem;
+  padding: .25rem .65rem;
+  border: 1px solid #cbdce8;
+  border-radius: .65rem;
+  background: #fff;
+  color: #123652;
+  font: 600 .95rem/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+#site-settings {
+  width: min(24rem, calc(100% - 1.5rem));
+  padding: 1.25rem;
+  border: 1px solid #cbdce8;
+  border-radius: 1.25rem;
+  color: #102d44;
+  background: #fffaf6;
+}
+#site-settings::backdrop { background: #102d4477; }
+#site-settings h2 { margin: 0 0 .6rem; }
+#site-settings fieldset { margin: 0 0 .85rem; border: 1px solid #cbdce8; border-radius: .65rem; }
+#site-settings label { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; cursor: pointer; }
+#site-settings button {
+  min-height: 2.75rem;
+  padding: .35rem .85rem;
+  border: 1px solid #cbdce8;
+  border-radius: .65rem;
+  background: white;
+  color: #123652;
+  font: inherit;
+  cursor: pointer;
+}
+#site-settings button[value="save"] { background: #123652; color: white; }
