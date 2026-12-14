@@ -1425,7 +1425,7 @@
         </div>
         <div class="tut-tip" id="tutTip"></div>
         <div class="tut-btns">
-          <button class="tut-b" id="tutHomeBtn" hidden>回到首页</button>
+          <button class="tut-b" id="tutHomeBtn" hidden>查看学习小结</button>
           <button class="tut-b go" id="tutNext" hidden>开始吧 ▶</button>
           <button class="tut-b quit" id="tutQuit" hidden>独立练习</button>
         </div>
@@ -3530,7 +3530,7 @@ function vWa(text, ep) {
   s.onended = function () {
     if (vSrc !== s) return;
     vSrc = null;
-    if (vEpoch === ep) stopPlay();
+    if (vEpoch === ep) { SESS.sayEnd(true); stopPlay(); }
   };
   vSrc = s;
   s.start();
@@ -3547,7 +3547,7 @@ function sayVoice(text, ep) {
   au.onended = function () {
     if (vAu !== au) return;
     vAu = null;
-    if (vEpoch === ep) stopPlay();
+    if (vEpoch === ep) { SESS.sayEnd(true); stopPlay(); }
   };
   const p = au.play();
   if (p && p.catch) {
@@ -3625,14 +3625,196 @@ const LESSON4_CARD_TEXT = "第四课，发起和结束视频通话。点击开�
 const LESSON4_DONE_TEXT = "视频通话打完啦，点击下一课进入下一个教学吧。";
 const LESSON5_CARD_TEXT = "第五课，浏览朋友圈。点击开始吧进行教学。";
 const LESSON5_ALL_TEXT = "恭喜您！微信全部教程学完！点击回到首页选择其他教学项目，也可以选择再学一遍再次进行微信教学，或者点击右上角叉号进行自主练习。";
+/* ======================= 教学结算统计（SESS） ======================= */
+var SESS = {
+  active: false, clicks: 0, minClicks: 0, totalMs: 0, heardMs: 0,
+  gaps: [], saying: null, lastEnd: 0, guard: null,
+  reset: function (minClicks) {
+    SESS.active = true;
+    SESS.clicks = 0;
+    if (minClicks) SESS.minClicks = minClicks;
+    SESS.totalMs = 0;
+    SESS.heardMs = 0;
+    SESS.gaps = [];
+    SESS.saying = null;
+    SESS.lastEnd = 0;
+    clearTimeout(SESS.guard);
+    SESS.guard = null;
+  },
+  countClick: function (e) {
+    if (!SESS.active || !e || !e.target || !e.isTrusted) return;
+    var el = e.target;
+    if (el && el.closest && (el.closest('.proto') || el.closest('#settleView') || el.closest('#wUnlock') || el.closest('#intro-unlock') || el.closest('#teachingLanguage') || el.closest('.tut-exit'))) return;
+    SESS.clicks++;
+  },
+  sayStart: function (durMs) {
+    if (!SESS.active) return;
+    if (SESS.saying) SESS.sayEnd(false);
+    SESS.saying = { dur: durMs };
+    SESS.totalMs += durMs;
+    clearTimeout(SESS.guard);
+    SESS.guard = setTimeout(function () { SESS.sayEnd(true); }, durMs + 2500);
+  },
+  sayEnd: function (completed) {
+    if (!SESS.saying) return;
+    var d = SESS.saying.dur;
+    SESS.saying = null;
+    clearTimeout(SESS.guard);
+    if (completed) SESS.heardMs += d;
+    SESS.lastEnd = Date.now();
+  },
+  correct: function () {
+    if (!SESS.active) return;
+    var now = Date.now();
+    if (SESS.saying) {
+      /* 语音没听完就点正确按钮：间隔按 0 秒 */
+      SESS.sayEnd(false);
+      SESS.gaps.push(0);
+      SESS.lastEnd = 0;
+    } else if (SESS.lastEnd) {
+      SESS.gaps.push(Math.max(0, now - SESS.lastEnd));
+      SESS.lastEnd = 0;
+    }
+  },
+  avgGapSec: function () {
+    if (!SESS.gaps.length) return 0;
+    var sum = 0;
+    for (var i = 0; i < SESS.gaps.length; i++) sum += SESS.gaps[i];
+    return sum / SESS.gaps.length / 1000;
+  },
+  finish: function () {
+    if (SESS.saying) SESS.sayEnd(true);
+    SESS.active = false;
+    var clickScore = Math.max(0, 50 - Math.max(0, SESS.clicks - SESS.minClicks));
+    var listenScore = SESS.totalMs > 0 ? Math.round(SESS.heardMs / SESS.totalMs * 25) : 25;
+    var avg = SESS.avgGapSec();
+    var reactScore = avg <= 1 ? 25 : Math.max(0, 25 - Math.floor((avg - 1) / 0.5));
+    return {
+      clicks: SESS.clicks, minClicks: SESS.minClicks,
+      heardMs: SESS.heardMs, totalMs: SESS.totalMs, avgGapSec: avg,
+      clickScore: clickScore, listenScore: listenScore, reactScore: reactScore,
+      total: clickScore + listenScore + reactScore
+    };
+  }
+};
+document.addEventListener('click', function (e) { SESS.countClick(e); }, true);
+
+function sessFmtSec(ms) {
+  return (Math.round(ms / 100) / 10) + ' 秒';
+}
+var sessDurCache = {};
+function sessWavDurMs(dataUri, text) {
+  try {
+    var b64 = dataUri.slice(dataUri.indexOf(',') + 1);
+    var bin = atob(b64);
+    var rate = bin.charCodeAt(28) | (bin.charCodeAt(29) << 8) | (bin.charCodeAt(30) << 16) | (bin.charCodeAt(31) << 24);
+    var size = bin.charCodeAt(40) | (bin.charCodeAt(41) << 8) | (bin.charCodeAt(42) << 16) | (bin.charCodeAt(43) << 24);
+    if (rate > 0) return Math.round(size / rate * 1000);
+  } catch (e) {}
+  return (text || '').length * 450;
+}
+function sessDurOf(dataUri, text) {
+  if (sessDurCache[text] === undefined) sessDurCache[text] = sessWavDurMs(dataUri, text);
+  return sessDurCache[text];
+}
+
+function sessMinClicks() {
+  var n = 9;
+  for (var i = 0; i < LESSONS.length; i++) {
+    var st = LESSONS[i].steps || [];
+    for (var j = 0; j < st.length; j++) {
+      var s = st[j];
+      if (s.done === 'click') n++;
+      else if (s.done === 'watch' && !(s.meta && s.meta.clicks === 0)) n++;
+    }
+  }
+  return n;
+}
+function sessPick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function sessionComment(sc) {
+  var parts = [];
+  var extra = Math.max(0, sc.clicks - sc.minClicks);
+  if (extra === 0) parts.push(sessPick([
+    '点击操作一次都没有多，非常精准。',
+    '每一步点击都很准确，一点没绕弯。'
+  ]));
+  else if (extra <= 3) parts.push(sessPick([
+    '只比最少步骤多点了 ' + extra + ' 次，操作很熟练。',
+    '多按了 ' + extra + ' 次，整体点击很利索。'
+  ]));
+  else parts.push(sessPick([
+    '比最少步骤多点了 ' + extra + ' 次，可以再大胆些。',
+    '多按了 ' + extra + ' 次，下次照着红圈点会更省事。'
+  ]));
+  var ratio = sc.totalMs > 0 ? sc.heardMs / sc.totalMs : 1;
+  if (ratio >= 0.95) parts.push(sessPick([
+    '语音讲解几乎全部听完，学习态度非常好。',
+    '讲解听得非常完整，很认真。'
+  ]));
+  else if (ratio >= 0.7) parts.push(sessPick([
+    '大部分讲解都听完了，再耐心一点会更好。',
+    '讲解听得很认真，个别地方没听完。'
+  ]));
+  else if (ratio >= 0.3) parts.push(sessPick([
+    '讲解听了一部分，建议完整听完再操作。',
+    '有几段讲解没听完，听完再点会更明白。'
+  ]));
+  else parts.push(sessPick([
+    '讲解听得不多，下次先听完语音再点。',
+    '语音基本没听完，先听后操作会更稳。'
+  ]));
+  var avg = sc.avgGapSec;
+  if (avg <= 1) parts.push(sessPick([
+    '语音一结束就能点对，反应非常快。',
+    '听完讲解马上动手，理解得很到位。'
+  ]));
+  else if (avg <= 3) parts.push(sessPick([
+    '听完讲解后稍作停顿，多练几次就会熟练。',
+    '听完语音想一想再点，也很稳妥。'
+  ]));
+  else parts.push(sessPick([
+    '听完语音后停顿较久，熟悉流程后会更顺畅。',
+    '语音结束后犹豫时间偏长，多看红圈提示就好。'
+  ]));
+  if (sc.total >= 90) parts.push(sessPick([
+    '整体表现优秀，已经完全可以独立操作了！',
+    '总体学得很好，去大胆试试吧！'
+  ]));
+  else if (sc.total >= 70) parts.push(sessPick([
+    '整体表现良好，再练一遍会更熟练。',
+    '总体掌握得不错，建议再学一遍巩固。'
+  ]));
+  else if (sc.total >= 50) parts.push(sessPick([
+    '整体表现一般，跟着红圈再练一次吧。',
+    '基本流程会了，多练几遍就熟了。'
+  ]));
+  else parts.push(sessPick([
+    '整体还需多练习，别着急，慢慢来。',
+    '建议再学一遍，跟着语音一步一步操作。'
+  ]));
+  return parts.join('');
+}
+function settleOpen() {
+  var sc = SESS.finish();
+  document.getElementById('settleScore').textContent = sc.total;
+  document.getElementById('siClicks').textContent = sc.clicks + ' / ' + sc.minClicks;
+  document.getElementById('siHeard').textContent = sessFmtSec(sc.heardMs) + ' / ' + sessFmtSec(sc.totalMs);
+  document.getElementById('siReact').textContent = sessFmtSec(sc.avgGapSec * 1000);
+  document.getElementById('settleText').textContent = sessionComment(sc);
+  tutCardHide();
+  document.getElementById('tut').classList.remove('on');
+  document.getElementById('settleView').classList.add('on');
+  document.querySelector('.settle-home').focus();
+}
 function tutSay(text) {
   lastTeachingAudio = text;
   stopPlay();
   const key = teachingVoiceKey(text);
   if (!voiceAsset(key)) {
-    if (teachingLanguage === "mandarin") speechSay(text);
+    if (teachingLanguage === "mandarin") { SESS.sayStart(text.length * 450); speechSay(text); }
     return;
   }
+  SESS.sayStart(key.startsWith(taigiPrefix) ? (TAIGI_DURATION[text] || text.length * 450) : sessDurOf(voiceAsset(key), text));
   sayVoice(key, vEpoch);
   playTimer = setTimeout(stopPlay, Math.max(6000, text.length * 450, (TAIGI_DURATION[text] || 0) + 2500));
 }
@@ -5197,7 +5379,7 @@ const LESSONS = [
     steps: [
       { t: () => document.querySelector('.tab[data-tab="discover"]'), done: "click", say: "点击发现，前往发现页。", tip: "点击底部【发现】。朋友圈入口和扫一扫都在这里。", ensure: tutHome },
       { t: () => cellByLabel("#discoverList", "朋友圈"), done: "click", say: "点击朋友圈，进入朋友圈界面。", tip: "点击【朋友圈】，查看亲友分享的照片和近况。", ensure: () => { if (!moOpen) tutTab("discover"); } },
-      { t: () => $("#moList"), done: "watch", say: "朋友圈是好友记录生活的地方，下滑就可以浏览朋友圈啦。", tip: "在屏幕上向上滑动，查看后面的内容。手指滑动幅度小一些，更容易看清每一条。", check: () => tut.scrolled || Math.abs($("#moList").scrollTop - tut.base) > 30, enter: () => { tut.base = $("#moList").scrollTop; tut.scrolled = false; }, ensure: () => { if (!moOpen) openMoments(); } },
+      { t: () => $("#moList"), done: "watch", meta: { clicks: 0 }, say: "朋友圈是好友记录生活的地方，下滑就可以浏览朋友圈啦。", tip: "在屏幕上向上滑动，查看后面的内容。手指滑动幅度小一些，更容易看清每一条。", check: () => tut.scrolled || Math.abs($("#moList").scrollTop - tut.base) > 30, enter: () => { tut.base = $("#moList").scrollTop; tut.scrolled = false; }, ensure: () => { if (!moOpen) openMoments(); } },
       { t: tutMoMore, match: (n) => n.closest(".mo-more"), done: "click", say: "点右边三个点就能点赞和评论啦。", tip: "找到想回应的朋友圈，点击右侧两个小点，打开点赞和评论菜单。", onHit: (target) => { const item = target.closest(".mo-item"); if (item) tut.moId = item.dataset.id; target.click(); tutAdvance(0); }, ensure: () => { if (!moOpen) openMoments(); } },
       {
         t: () => actBtn("点赞") || actBtn("取消"),
@@ -5447,6 +5629,7 @@ function tutTyped(word) {
 function tutStart(li, si) {
   tut.li = li || 0;
   tut.si = si || 0;
+  if (tut.li === 0 && tut.si === 0) SESS.reset(sessMinClicks());
   tut.on = true;
   tut.lock = false;
   tut.moId = "";
@@ -5757,7 +5940,8 @@ document.addEventListener("click", (e) => {
     showToast(s.invalidTip || "请先输入内容，完成后再点击红框中的【发送】");
     return;
   }
-  /* 点击红框即刻切换教学说明；底层按钮自己的点击仍会正常完成页面返回。 */
+  /* 命中红框即记一次正确点击；点击类步骤立刻切换教学说明，观察类靠轮询推进 */
+  SESS.correct();
   if (s.done === "click") {
     tutAdvance(0);
   }
@@ -5788,12 +5972,13 @@ function tutResumeMode() {
 }
 
 $("#tutNext").addEventListener("click", () => {
-  if (tut.stage === "intro") tutRun();
+  if (tut.stage === "intro") { SESS.correct(); tutRun(); }
   else if (tut.stage === "all") tutStart(0, 0);
-  else if (tut.stage === "done") { tut.li++; tutStart(tut.li, 0); }
+  else if (tut.stage === "done") { SESS.correct(); tut.li++; tutStart(tut.li, 0); }
 });
 $("#tutHomeBtn").addEventListener("click", () => {
-  location.assign("./index.html");
+  stopPlay();
+  settleOpen();
 });
 $("#tutCard").addEventListener("click", (e) => {
   if (e.target.closest("button")) return;
@@ -5837,7 +6022,9 @@ function playWelcomeLine() {
   const run = ++welcomeRun;
   const [uri, duration] = WELCOME_LINES[teachingLanguage][welcomeIndex];
   const done = () => advanceWelcome(run);
-  welcomeTimer = setTimeout(done, duration + 2500);
+  const finished = () => { SESS.sayEnd(true); done(); };
+  SESS.sayStart(duration);
+  welcomeTimer = setTimeout(finished, duration + 2500);
   if (welcomeUnlocked && vCtxGet()) {
     loadLessonAudio(uri).then(bytes => vCtx.decodeAudioData(bytes)).then((buffer) => {
       if (run !== welcomeRun) return;
@@ -5845,17 +6032,18 @@ function playWelcomeLine() {
       welcomeSource = source;
       source.buffer = buffer;
       source.connect(vCtx.destination);
-      source.onended = done;
+      source.onended = finished;
       source.start();
-    }, done);
+    }, () => { if (run === welcomeRun) SESS.sayEnd(false); done(); });
     return;
   }
   const audio = new Audio(uri);
   welcomeAudio = audio;
-  audio.onended = done;
-  audio.onerror = done;
+  audio.onended = finished;
+  audio.onerror = () => { SESS.sayEnd(false); done(); };
   audio.play().catch(() => {
     if (run !== welcomeRun) return;
+    SESS.sayEnd(false);
     clearTimeout(welcomeTimer);
     welcomeAudio = null;
     $("#wUnlock").classList.add("on");
@@ -5863,6 +6051,7 @@ function playWelcomeLine() {
 }
 
 function welcomeStart() {
+  SESS.reset(sessMinClicks());
   $("#wShield").classList.add("on");
   const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) && "ontouchstart" in window;
   if (mobile) $("#wUnlock").classList.add("on");
@@ -5878,8 +6067,32 @@ $("#wUnlock").addEventListener("pointerdown", () => {
 
 setupTeachingLanguage();
 
-/* file:// 页面的 ?查询串会被浏览器剥掉，本地跳过教学用 #notut=1 */
 if (!/[?&]notut=1/.test(location.search) && !/#notut=1/.test(location.hash)) setTimeout(welcomeStart, 400);
 </script>
+<style>/* ======================= 结算页 ======================= */
+.settle-view{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center}
+.settle-view.on{display:flex}
+.settle-card{box-sizing:border-box;max-height:92vh;overflow:auto;background:#fff;border-radius:20px;padding:28px 26px;width:min(92vw,560px);text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.settle-score{font-size:20px;color:#999;line-height:1.2}
+.settle-score b{display:block;font-size:96px;font-weight:700;line-height:1.05;color:#07c160}
+.settle-row{display:flex;justify-content:space-between;gap:10px;margin-top:16px}
+.settle-item{flex:1;background:#f7f7f7;border-radius:12px;padding:12px 8px}
+.si-num{font-size:22px;font-weight:600;color:#333}
+.si-label{font-size:13px;color:#888;margin-top:4px;line-height:1.4}
+.settle-home{display:block;margin-top:16px;padding:12px;border-radius:10px;background:#126145;color:white;font-weight:700;text-decoration:none}
+.settle-text{margin-top:16px;border:1.5px dashed #ccc;border-radius:12px;padding:14px;font-size:16px;color:#333;text-align:left;line-height:1.7}
+</style>
+<div class="settle-view" id="settleView" role="dialog" aria-modal="true" aria-labelledby="settle-title">
+  <div class="settle-card">
+    <div class="settle-score" id="settle-title">本次学习得分<b id="settleScore">0</b></div>
+    <div class="settle-row">
+      <div class="settle-item"><div class="si-num" id="siClicks">0 / 0</div><div class="si-label">点击次数<br>实际 / 最少</div></div>
+      <div class="settle-item"><div class="si-num" id="siHeard">0 秒 / 0 秒</div><div class="si-label">语音时长（估算）<br>播完 / 总时长</div></div>
+      <div class="settle-item"><div class="si-num" id="siReact">0 秒</div><div class="si-label">平均反应<br>语音结束到正确点击</div></div>
+    </div>
+    <div class="settle-text" id="settleText"></div>
+    <a class="settle-home" href="./index.html">回到首页</a>
+  </div>
+</div>
 </body>
 </html>
