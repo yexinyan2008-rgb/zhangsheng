@@ -23,7 +23,7 @@ const home = read('index.html')
   .replace('companion/default.png?v=2', () => dataUri('companion/default.png', 'image/png'))
   .replace('wechat-icon.jpg', () => dataUri('wechat-icon.jpg', 'image/jpeg'))
   .replace('alipay-icon.png', () => dataUri('alipay-icon.png', 'image/png'))
-  .replace('id="site-remake-companion" type="button">重制小管家', 'id="site-remake-companion" type="button" disabled>重制小管家（需在线服务）')
+  .replace('id="site-remake-companion" type="button">重置小管家', 'id="site-remake-companion" type="button" disabled>重置小管家（需在线服务）')
   .replace('<details id="companion-creation">', '<details id="companion-creation" hidden>');
 
 const courses = Object.fromEntries(['wechat', 'alipay'].map(name => [
