@@ -44,7 +44,7 @@
   font: 600 .95rem/1 system-ui, sans-serif;
   cursor: pointer;
 }
-#site-records {
+#site-records, #site-summary {
   width: min(30rem, calc(100% - 1.5rem));
   max-height: calc(100% - 1.5rem);
   padding: 1.25rem;
@@ -53,10 +53,11 @@
   color: #102d44;
   background: #fffaf6;
 }
-#site-records::backdrop { background: #102d4477; }
-#site-records h2 { margin: 0 0 .8rem; }
-.records-close { display: flex; justify-content: flex-end; margin-bottom: .4rem; }
-#site-records button {
+#site-records::backdrop, #site-summary::backdrop { background: #102d4477; }
+#site-records h2, #site-summary h2 { margin: 0 0 .8rem; }
+.records-close, .summary-close { display: flex; justify-content: flex-end; gap: .5rem; margin-bottom: .4rem; }
+.records-close { justify-content: space-between; }
+#site-records button, #site-summary button {
   min-height: 2.75rem;
   padding: .35rem .85rem;
   border: 1px solid #cbdce8;
@@ -66,6 +67,8 @@
   font: inherit;
   cursor: pointer;
 }
+.summary-text { padding: 1rem; border: 1px solid #cbdce8; border-radius: 1rem; background: #fff; }
+.summary-text p + p { margin-top: .6rem; }
 #site-records-list { display: flex; flex-direction: column; gap: .8rem; max-height: 60vh; overflow-y: auto; }
 .records-empty { color: #5a7185; text-align: center; padding: 1.5rem 0; }
 .records-item { border: 1px solid #cbdce8; border-radius: 1rem; padding: .85rem 1rem; background: #fff; }
@@ -139,9 +142,17 @@
   </form>
 </dialog>
 <dialog id="site-records" aria-labelledby="site-records-title">
-  <form method="dialog" class="records-close"><button type="submit">关闭</button></form>
+  <form method="dialog" class="records-close">
+    <button type="button" id="site-summary-button" aria-haspopup="dialog">总结</button>
+    <button type="submit">关闭</button>
+  </form>
   <h2 id="site-records-title">学习记录</h2>
   <div id="site-records-list"></div>
+</dialog>
+<dialog id="site-summary" aria-labelledby="site-summary-title">
+  <form method="dialog" class="summary-close"><button type="submit">关闭</button></form>
+  <h2 id="site-summary-title">学习总结</h2>
+  <div id="site-summary-body" class="summary-text"></div>
 </dialog>
 <dialog id="companion-dialog" aria-labelledby="companion-title">
   <form method="dialog" class="companion-close"><button type="submit" autofocus>关闭</button></form>

@@ -53,6 +53,9 @@
   if (!button) return;
   const dialog = document.querySelector('#site-records');
   const list = document.querySelector('#site-records-list');
+  const summaryButton = document.querySelector('#site-summary-button');
+  const summaryDialog = document.querySelector('#site-summary');
+  const summaryBody = document.querySelector('#site-summary-body');
   const formatSeconds = ms => (Math.round(ms / 100) / 10) + ' 秒';
   const formatTime = new Intl.DateTimeFormat('zh-CN', {
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
@@ -88,6 +91,26 @@
     card.append(header, score, data);
     return card;
   }
+
+  function summarize(records) {
+    if (!records.length) return ['还没有学习记录，先学一课吧。'];
+
+    const scores = records.map(record => record.total);
+    const average = Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length);
+    const best = Math.max(...scores);
+    const lines = [`共完成 ${scores.length} 次练习，平均 ${average} 分，最高 ${best} 分。`];
+    for (const [app, name] of Object.entries(apps)) {
+      const count = records.filter(record => record.app === app).length;
+      if (count) lines.push(`${name}练习了 ${count} 次。`);
+    }
+    lines.push('下次可以选一门想再熟悉的课，跟着提示慢慢练。');
+    return lines;
+  }
+
+  summaryButton.addEventListener('click', () => {
+    summaryBody.replaceChildren(...summarize(read()).map(line => element('p', '', line)));
+    summaryDialog.showModal();
+  });
 
   button.addEventListener('click', () => {
     const records = read().sort((a, b) => b.t - a.t);
