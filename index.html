@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="掌声为长辈提供微信和支付宝模拟练习，支持普通话和台语教学播报。">
 <title>掌声 · 手机练习</title>
-<link rel="stylesheet" href="companion/companion.css?v=5">
-<script defer src="companion/companion.js?v=10"></script>
+<link rel="stylesheet" href="companion/companion.css?v=6">
+<script defer src="companion/companion.js?v=11"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; background: #f1f6fb; color: #102d44; font: 1.125rem/1.6 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
@@ -109,13 +109,13 @@
       <div class="app-label"><img class="app-icon" src="wechat-icon.jpg" width="56" height="56" alt=""><span class="tag">微信</span></div>
       <h3>联系家人和朋友</h3>
       <p>练习扫码加好友、发消息、打视频电话和使用朋友圈。</p>
-      <a href="wechat.html">开始学微信</a>
+      <a href="wechat.html" data-course="wechat">开始学微信</a>
     </article>
     <article class="course pay">
       <div class="app-label"><img class="app-icon" src="alipay-icon.png" width="56" height="56" alt=""><span class="tag">支付宝</span></div>
       <h3>学交水电费</h3>
       <p>从生活缴费入口找到电费和水费，查看账单并练习缴费流程。</p>
-      <a href="alipay.html">开始学支付宝</a>
+      <a href="alipay.html" data-course="alipay">开始学支付宝</a>
     </article>
   </section>
 </main>
@@ -160,7 +160,9 @@
   <button id="companion-avatar-button" type="button" aria-label="让伴学小管家做一个动作"><img id="companion-image" src="companion/default.png?v=2" alt="穿红色怪兽斗篷的伴学小管家"></button>
   <p class="companion-motion-hint"><span class="companion-tap-icon" aria-hidden="true">👆</span><span>戳一戳小管家</span></p>
   <p id="companion-greeting">您好，我是您的小管家</p>
-  <div id="companion-chat"></div>
+  <div id="companion-chat">
+    <button id="companion-chat-start" type="button" aria-haspopup="dialog">和小管家聊聊</button>
+  </div>
   <details id="companion-creation">
     <summary>用家人照片制作小管家</summary>
     <form id="companion-avatar-form">
@@ -173,5 +175,16 @@
   </details>
   <p id="companion-status" role="status"></p>
 </dialog>
+<dialog id="companion-chat-dialog" aria-labelledby="companion-chat-title">
+  <div class="companion-chat-header">
+    <img id="companion-chat-avatar" alt="" width="48" height="48">
+    <h2 id="companion-chat-title">掌声陪伴对话</h2>
+    <form method="dialog"><button type="submit">返回小管家</button></form>
+  </div>
+  <div id="companion-chat-frame"></div>
+</dialog>
+<template id="companion-chat-template">
+  <iframe src="chat/index.html" title="小管家对话选项" allow="autoplay"></iframe>
+</template>
 </body>
 </html>

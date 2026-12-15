@@ -18,7 +18,12 @@ const companion = read('companion/companion.js')
 
 const recordsTag = '<script src="learning-records.js"></script>';
 const recordsSource = read('learning-records.js');
+const chat = read('chat/index.html');
+for (const [, script] of chat.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) new Script(script);
+const chatAttribute = chat.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
+  .replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const home = read('index.html')
+  .replace('src="chat/index.html"', () => 'srcdoc="' + chatAttribute + '"')
   .replace('<script defer src="learning-records.js"></script>', '')
   .replace(/<link rel="stylesheet" href="companion\/companion\.css[^"]*">/, () =>
     '<style>' + read('companion/companion.css') + '</style>')

@@ -33,6 +33,36 @@
   });
   const avatar = document.querySelector('#companion-image');
   const avatarButton = document.querySelector('#companion-avatar-button');
+  const chatStart = document.querySelector('#companion-chat-start');
+  const chatDialog = document.querySelector('#companion-chat-dialog');
+  const chatAvatar = document.querySelector('#companion-chat-avatar');
+  const chatHost = document.querySelector('#companion-chat-frame');
+  const chatTemplate = document.querySelector('#companion-chat-template');
+
+  chatStart.addEventListener('click', () => {
+    if (chatDialog.open) return;
+    chatAvatar.src = avatar.src;
+    chatHost.replaceChildren(chatTemplate.content.cloneNode(true));
+    chatDialog.showModal();
+  });
+
+  chatDialog.addEventListener('close', () => {
+    chatHost.replaceChildren();
+    chatAvatar.removeAttribute('src');
+    window.speechSynthesis?.cancel();
+    if (dialog.open) chatStart.focus();
+  });
+
+  window.addEventListener('message', event => {
+    const frame = chatHost.querySelector('iframe');
+    if (!chatDialog.open || !frame || event.source !== frame.contentWindow) return;
+    if (event.data?.type !== 'zhangsheng-chat-course') return;
+    const course = event.data.course;
+    if (course !== 'wechat' && course !== 'alipay') return;
+    chatDialog.close();
+    dialog.close();
+    document.querySelector('.course a[data-course="' + course + '"]').click();
+  });
   const form = document.querySelector('#companion-avatar-form');
   const photo = document.querySelector('#companion-photo');
   const status = document.querySelector('#companion-status');
