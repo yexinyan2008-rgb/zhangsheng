@@ -16,7 +16,10 @@ const companion = read('companion/companion.js')
   .replace("'companion/jump-poses.png?v=2'", JSON.stringify(dataUri('companion/jump-poses.png', 'image/png')))
   .replace("'companion/default-action-' + index + '.png'", 'offlineActionImages[index]');
 
+const recordsTag = '<script src="learning-records.js"></script>';
+const recordsSource = read('learning-records.js');
 const home = read('index.html')
+  .replace('<script defer src="learning-records.js"></script>', '')
   .replace(/<link rel="stylesheet" href="companion\/companion\.css[^"]*">/, () =>
     '<style>' + read('companion/companion.css') + '</style>')
   .replace(/<script defer src="companion\/companion\.js[^"]*"><\/script>/, '')
@@ -29,6 +32,7 @@ const home = read('index.html')
 const courses = Object.fromEntries(['wechat', 'alipay'].map(name => [
   name,
   read(name + '.html')
+    .replace(recordsTag, () => '<script>' + recordsSource + '</script>')
     .replace(/audio\/[a-f0-9]{20}\.wav/g, file => dataUri(file, 'audio/wav'))
     .replace('class="settle-home" href="./index.html"', 'class="settle-home" href="#home" onclick="parent.postMessage(\'zhangsheng-home\', \'*\'); return false;"'),
 ]));
@@ -50,7 +54,13 @@ for (const link of document.querySelectorAll('.course a')) {
 }
 window.addEventListener('hashchange', renderCourse);
 window.addEventListener('message', event => {
-  if (event.source === frame.contentWindow && event.data === 'zhangsheng-home') location.hash = 'home';
+  if (event.source !== frame.contentWindow) return;
+  if (event.data === 'zhangsheng-home') location.hash = 'home';
+  if (event.data?.type === 'zhangsheng-record') {
+    const course = location.hash.slice(1);
+    const record = event.data.record;
+    if (record?.app === course) window.learningRecords.save(course, record);
+  }
 });
 renderCourse();
 `;
@@ -76,7 +86,7 @@ const offlineCompanion = `{
   };
   ${companion}
 }`;
-for (const script of [offlineCompanion, player]) new Script(script);
+for (const script of [offlineCompanion, recordsSource, player]) new Script(script);
 for (const html of Object.values(courses)) {
   for (const [, script] of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) new Script(script);
 }
@@ -85,6 +95,6 @@ const bundle = home.replace('</body>', () => `
 <style>[hidden]{display:none!important}</style>
 <iframe id="offline-course" hidden allow="autoplay; microphone" style="position:fixed;inset:0;width:100%;height:100%;border:0;background:white"></iframe>
 <script type="application/json" id="offline-courses">${JSON.stringify(courses).replaceAll('<', '\\u003c')}</script>
-<script>${offlineCompanion}\n${player}</script>
+<script>${offlineCompanion}\n${recordsSource}\n${player}</script>
 </body>`);
 writeFileSync(resolve(output), bundle, { flag: 'wx' });

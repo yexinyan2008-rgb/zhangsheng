@@ -243,7 +243,7 @@ const server = createServer(async (req, res) => {
     return json(res, 405, '请从主页提交照片。');
   }
   const file = path === '/' ? '/index.html' : path;
-  const publicFile = /^\/(?:index\.html|wechat\.html|alipay\.html|wechat-icon\.jpg|alipay-icon\.png|companion\/(?:companion\.(?:css|js)|(?:default|jump-poses|default-action-[0-4])\.png)|audio\/[\w-]+\.wav)$/;
+  const publicFile = /^\/(?:index\.html|wechat\.html|alipay\.html|learning-records\.js|wechat-icon\.jpg|alipay-icon\.png|companion\/(?:companion\.(?:css|js)|(?:default|jump-poses|default-action-[0-4])\.png)|audio\/[\w-]+\.wav)$/;
   if (!['GET', 'HEAD'].includes(req.method) || !publicFile.test(file)) {
     return json(res, 404, '没有找到这个页面。');
   }

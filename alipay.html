@@ -872,6 +872,7 @@
 </div>
 
 
+<script src="learning-records.js"></script>
 <script>
 (function(){
   'use strict';
@@ -1399,7 +1400,9 @@ function sessionComment(sc) {
 }
 function settleOpen() {
   introStop();
+  var shouldSave = SESS.active;
   var sc = SESS.finish();
+  if (shouldSave) window.learningRecords.save('alipay', sc);
   $('#settleScore').textContent = sc.total;
   $('#siClicks').textContent = sc.clicks + ' / ' + sc.minClicks;
   $('#siHeard').textContent = sessFmtSec(sc.heardMs) + ' / ' + sessFmtSec(sc.totalMs);
