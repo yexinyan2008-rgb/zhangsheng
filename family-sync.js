@@ -85,7 +85,7 @@
         settings = role ? (await request('settings')).settings : {};
         applySettings();
         if (roleChanged) prepareOpenSettings();
-        if (role === 'elder') void window.learningRecords?.syncPending();
+        if (role) void window.learningRecords?.syncPending();
         if (role === 'child') await publishAvatar();
         if (role && !busy && status.dataset.error !== 'true') {
           status.textContent = role === 'child' ? '子女端已登录。' : '此设备已连接家庭，学习记录会自动同步。';
@@ -119,6 +119,7 @@
   async function login(path, credentials) {
     const session = await request(path, 'POST', credentials);
     setRole(session.role);
+    void window.learningRecords?.syncPending();
     settings = (await request('settings')).settings;
     applySettings();
     prepareOpenSettings();
@@ -158,6 +159,7 @@
     const session = await request('join', 'POST', { invite });
     invite = null;
     setRole(session.role);
+    void window.learningRecords?.syncPending();
     settings = (await request('settings')).settings;
     applySettings();
     prepareOpenSettings();

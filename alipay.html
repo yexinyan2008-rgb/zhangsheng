@@ -1247,6 +1247,7 @@ var SESS = {
   gaps: [], saying: null, lastEnd: 0, guard: null,
   reset: function (minClicks) {
     SESS.active = true;
+    SESS.result = null;
     SESS.clicks = 0;
     if (minClicks) SESS.minClicks = minClicks;
     SESS.totalMs = 0;
@@ -1398,12 +1399,19 @@ function sessionComment(sc) {
   ]));
   return parts.join('');
 }
+function practiceResult() {
+  if (!SESS.result) {
+    var shouldSave = SESS.active;
+    var score = SESS.finish();
+    var comment = sessionComment(score);
+    SESS.result = { score, comment };
+    if (shouldSave) window.learningRecords.save('alipay', { ...score, comment });
+  }
+  return SESS.result;
+}
 function settleOpen() {
   introStop();
-  var shouldSave = SESS.active;
-  var sc = SESS.finish();
-  var comment = sessionComment(sc);
-  if (shouldSave) window.learningRecords.save('alipay', { ...sc, comment });
+  var { score: sc, comment } = practiceResult();
   $('#settleScore').textContent = sc.total;
   $('#siClicks').textContent = sc.clicks + ' / ' + sc.minClicks;
   $('#siHeard').textContent = sessFmtSec(sc.heardMs) + ' / ' + sessFmtSec(sc.totalMs);
@@ -2122,6 +2130,7 @@ function introSay(key, text, after){
         introStartWater();
       } else {
         state.stack = ['home'];
+        practiceResult();
         go('congrats');
       }
     });

@@ -173,7 +173,6 @@ export async function createFamilySync(jobDir, listenHost) {
         return reply(res, 200, { settings: Object.fromEntries(db.prepare('SELECT * FROM settings').all().map(row => [row.name, row.value])) });
       }
       if (action === 'POST /records') {
-        if (role !== 'elder') fail(403, '请在已连接家庭的长辈设备完成练习。');
         const record = await readJSON(req);
         if (typeof record.id !== 'string' || !/^[a-f0-9]{32}$/.test(record.id) ||
             !['wechat', 'alipay'].includes(record.app) || !Number.isSafeInteger(record.t) ||
