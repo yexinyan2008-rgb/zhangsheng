@@ -70,6 +70,8 @@
   font: inherit;
   cursor: pointer;
 }
+#record-scopes button[aria-pressed="true"] { background: #123652; border-color: #123652; color: white; }
+.records-notice { color: #344f65; margin: .6rem 0 1rem; font-size: .95rem; }
 .summary-text { padding: 1rem; border: 1px solid #cbdce8; border-radius: 1rem; background: #fff; }
 .summary-text p + p { margin-top: .6rem; }
 #site-records-list { display: flex; flex-direction: column; gap: .8rem; max-height: 60vh; overflow-y: auto; }
@@ -113,6 +115,7 @@
     <button class="companion-launch" type="button" id="companion-launch" aria-haspopup="dialog">召唤伴学小管家</button>
   </section>
   <h2 id="course-title">今天想练什么？</h2>
+  <p class="records-notice" data-public-notice hidden>完成练习后，所有访客都能看到课程、时间、得分和练习数据。</p>
   <section class="courses" aria-labelledby="course-title">
     <article class="course">
       <div class="app-label"><img class="app-icon" src="wechat-icon.jpg" width="56" height="56" alt=""><span class="tag">微信</span></div>
@@ -176,6 +179,11 @@
     <button type="submit">关闭</button>
   </form>
   <h2 id="site-records-title">学习记录</h2>
+  <div id="record-scopes" hidden>
+    <button type="button" id="all-records" aria-pressed="true">全站记录</button>
+    <button type="button" id="personal-records" aria-pressed="false">本机记录</button>
+    <p class="records-notice" id="record-scope-note"></p>
+  </div>
   <div id="site-records-list"></div>
 </dialog>
 <dialog id="site-summary" aria-labelledby="site-summary-title">

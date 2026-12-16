@@ -9,15 +9,16 @@ if (!address || !privateIPv4.test(address) || !Number.isInteger(port) || port < 
 const mediaPath = /^\/api\/companion\/(?:avatar|actions(?:\/[0-4])?)$/;
 const publicOrigin = 'http://' + address + ':' + port;
 const localOrigin = 'http://127.0.0.1:' + port;
-const familyRoutes = new Set([
+const allowedRoutes = new Set([
+  'GET /api/public/records', 'POST /api/public/records',
   'GET /api/family/session', 'GET /api/family/settings', 'GET /api/family/records',
   'POST /api/family/records', 'POST /api/family/join', 'POST /api/family/logout',
 ]);
 
 const server = createServer((req, res) => {
   const path = req.url.split('?')[0];
-  const authorized = path.startsWith('/api/family/')
-    ? familyRoutes.has(req.method + ' ' + path)
+  const authorized = (path.startsWith('/api/family/') || path.startsWith('/api/public/'))
+    ? allowedRoutes.has(req.method + ' ' + path)
     : path.startsWith('/api/')
       ? req.method === 'GET' && mediaPath.test(path)
       : ['GET', 'HEAD'].includes(req.method);

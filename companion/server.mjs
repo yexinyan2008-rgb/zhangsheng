@@ -5,6 +5,7 @@ import { createReadStream } from 'node:fs';
 import { readFile, stat, mkdir, writeFile, rm, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { createPublicRecords } from './public-records.mjs';
 import { createFamilySync } from './family-sync.mjs';
 
 const key = process.env.DASHSCOPE_API_KEY;
@@ -46,6 +47,9 @@ const jobDir = resolve(process.env.COMPANION_JOB_DIR || join(tmpdir(), 'zhangshe
 await mkdir(jobDir, { recursive: true, mode: 0o700 });
 const listenHost = process.env.HOST || '0.0.0.0';
 const familySync = await createFamilySync(jobDir, listenHost);
+const publicRecords = await createPublicRecords();
+const recordsScript = Buffer.from("document.documentElement.dataset.publicRecords = 'enabled';\n" +
+  await readFile(new URL('../learning-records.js', import.meta.url), 'utf8'));
 const activeJobs = new Set();
 let busy = false;
 const retentionMs = 7 * 24 * 60 * 60 * 1000;
@@ -283,6 +287,13 @@ async function actionResult(req, res, id, index) {
 
 const server = createServer(async (req, res) => {
   const path = req.url.split('?')[0];
+  if (path === '/api/public/records') return publicRecords(req, res);
+  // Only the Node site offers public records. Static and single-file copies stay local.
+  if (path === '/learning-records.js' && ['GET', 'HEAD'].includes(req.method)) {
+    res.writeHead(200, { 'Content-Type': staticTypes.js, 'Content-Length': recordsScript.length,
+      'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    return res.end(req.method === 'HEAD' ? undefined : recordsScript);
+  }
   if (path.startsWith('/api/family/')) return familySync(req, res, path.slice('/api/family'.length));
   if (req.headers['x-zhangsheng-lan'] === '1' && path.startsWith('/api/companion/') &&
       !familySync.canReadAvatar?.(req, req.headers['x-companion-job'])) {
@@ -302,7 +313,7 @@ const server = createServer(async (req, res) => {
     return json(res, 405, '请从主页提交照片。');
   }
   const file = path === '/' ? '/index.html' : path;
-  const publicFile = /^\/(?:index\.html|wechat\.html|alipay\.html|learning-records\.js|family-sync\.js|chat\/(?:index\.html|conversation-data\.js|companion-chat\.(?:css|js)|voice-[0-4]\.m4a)|wechat-icon\.jpg|alipay-icon\.png|companion\/(?:companion\.(?:css|js)|(?:default|jump-poses|default-action-[0-4])\.png)|audio\/[\w-]+\.wav)$/;
+  const publicFile = /^\/(?:index\.html|wechat\.html|alipay\.html|family-sync\.js|chat\/(?:index\.html|conversation-data\.js|companion-chat\.(?:css|js)|voice-[0-4]\.m4a)|wechat-icon\.jpg|alipay-icon\.png|companion\/(?:companion\.(?:css|js)|(?:default|jump-poses|default-action-[0-4])\.png)|audio\/[\w-]+\.wav)$/;
   if (!['GET', 'HEAD'].includes(req.method) || !publicFile.test(file)) {
     return json(res, 404, '没有找到这个页面。');
   }

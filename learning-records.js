@@ -14,6 +14,10 @@
   }
 
   const onlineSite = ['http:', 'https:'].includes(location.protocol);
+  const publicSite = onlineSite && document.documentElement.dataset.publicRecords === 'enabled';
+  if (publicSite) {
+    for (const notice of document.querySelectorAll('[data-public-notice]')) notice.hidden = false;
+  }
   const hasFamily = () => ['child', 'elder'].includes(storedRole());
   const validId = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
   const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
@@ -30,7 +34,34 @@
     try { window.localStorage.setItem(pendingKey, JSON.stringify(records)); } catch {}
   }
 
+  let publishing;
+  let retryAfter = 0;
+  function publishPending() {
+    if (!publicSite || publishing || Date.now() < retryAfter) return publishing;
+    const queue = read().filter(record => record.publicPending && validId(record.id));
+    if (!queue.length) return;
+    publishing = (async () => {
+      for (const record of queue.reverse()) {
+        const { id, app, t } = record;
+        const payload = { id, app, t };
+        for (const name of metrics) payload[name] = record[name];
+        const response = await fetch('/api/public/records', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload), signal: AbortSignal.timeout?.(8000), keepalive: true
+        });
+        if (response.status === 429) retryAfter = Date.now() + 60000;
+        if (!response.ok && response.status !== 400) break;
+        write(read().map(entry => entry.id === id ? { ...entry, publicPending: false } : entry));
+      }
+    })().catch(() => {}).finally(() => { publishing = null; });
+    return publishing;
+  }
+
   function syncPending() {
+    return Promise.all([publishPending(), syncFamily()]);
+  }
+
+  function syncFamily() {
     if (syncing || !onlineSite || !hasFamily()) return syncing;
     syncing = (async () => {
       let records = read();
@@ -91,6 +122,7 @@
       return;
     }
     record.id = newId();
+    if (publicSite) record.publicPending = true;
     write([...read(), record].slice(-maxRecords));
     void syncPending();
   }
@@ -171,11 +203,18 @@
     return lines;
   }
 
+  const scopes = document.querySelector('#record-scopes');
+  const allButton = document.querySelector('#all-records');
+  const personalButton = document.querySelector('#personal-records');
+  const scopeNote = document.querySelector('#record-scope-note');
+  const summaryTitle = document.querySelector('#site-summary-title');
+  let showPublic = publicSite;
   let reports = [];
   let reportMessage = '';
   let fetching;
 
   function visibleRecords() {
+    if (showPublic) return reports;
     const records = read();
     const byId = new Map(hasFamily() ? reports.map(record => [record.id, record]) : []);
     for (const record of records) byId.set(record.id || record, record);
@@ -184,35 +223,70 @@
 
   function renderSummary() {
     const records = visibleRecords();
-    const lines = !records.length && hasFamily() && reportMessage ? [reportMessage] : summarize(records);
+    summaryTitle.textContent = showPublic ? '全站学习总结' : '学习总结';
+    const lines = !records.length && reportMessage ? [reportMessage] : summarize(records);
     summaryBody.replaceChildren(...lines.map(line => element('p', '', line)));
   }
 
   function renderRecords() {
     const records = visibleRecords();
     const contents = records.map(renderCard);
-    if (hasFamily() && reportMessage) contents.unshift(element('p', 'records-empty', reportMessage));
+    if (publicSite) {
+      scopes.hidden = false;
+      allButton.setAttribute('aria-pressed', String(showPublic));
+      personalButton.setAttribute('aria-pressed', String(!showPublic));
+      personalButton.textContent = hasFamily() ? '本机与家庭' : '本机记录';
+      const pendingCount = read().filter(record => record.publicPending).length;
+      scopeNote.textContent = showPublic
+        ? '所有访客可见，显示最近 200 次练习。' + (pendingCount ? '本机有 ' + pendingCount + ' 条待上传。' : '')
+        : '本机保留每次练习的详细评语。';
+    }
+    if (reportMessage) contents.unshift(element('p', 'records-empty', reportMessage));
     if (!contents.length) contents.push(element('p', 'records-empty', '还没有学习记录，先学一课吧。'));
     list.replaceChildren(...contents);
     if (summaryDialog.open) renderSummary();
   }
 
   function refreshReports() {
-    if (!hasFamily() || !dialog.open || fetching) return;
-    fetching = (async () => {
-      try {
-        const response = await fetch('/api/family/records', { cache: 'no-store', signal: AbortSignal.timeout?.(8000) });
+    if ((!showPublic && !hasFamily()) || !dialog.open || fetching) return;
+    const request = new AbortController();
+    fetching = request;
+    const timeout = setTimeout(() => request.abort(), 8000);
+    const path = showPublic ? '/api/public/records' : '/api/family/records';
+    fetch(path, { cache: 'no-store', signal: request.signal })
+      .then(response => {
         if (!response.ok) throw new Error();
-        const data = await response.json();
-        reports = data.records.filter(validRecord);
+        return response.json();
+      })
+      .then(body => {
+        if (fetching !== request) return;
+        reports = body.records.filter(validRecord);
         reportMessage = '';
-      } catch {
-        reports = [];
-        reportMessage = '暂时无法读取家庭学习报告，请稍后重试。';
-      }
-      if (dialog.open) renderRecords();
-    })().finally(() => { fetching = null; });
+      })
+      .catch(() => {
+        if (fetching !== request) return;
+        reportMessage = showPublic ? '暂时无法更新全站记录，可切换查看本机记录。' : '暂时无法读取家庭学习报告。';
+      })
+      .finally(() => {
+        clearTimeout(timeout);
+        if (fetching !== request) return;
+        fetching = null;
+        if (dialog.open) renderRecords();
+      });
   }
+
+  function selectScope(isPublic) {
+    fetching?.abort();
+    fetching = null;
+    showPublic = isPublic;
+    reports = [];
+    reportMessage = showPublic ? '正在读取全站记录…' : hasFamily() ? '正在读取家庭学习报告…' : '';
+    renderRecords();
+    refreshReports();
+  }
+
+  allButton.addEventListener('click', () => selectScope(true));
+  personalButton.addEventListener('click', () => selectScope(false));
 
   summaryButton.addEventListener('click', () => {
     renderSummary();
@@ -221,11 +295,8 @@
   });
 
   button.addEventListener('click', () => {
-    reportMessage = hasFamily() ? '正在读取家庭学习报告…' : '';
-    reports = [];
-    renderRecords();
     dialog.showModal();
-    refreshReports();
+    selectScope(publicSite);
   });
   setInterval(() => { if (!document.hidden) refreshReports(); }, 10000);
 })();
