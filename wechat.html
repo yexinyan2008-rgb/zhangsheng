@@ -3798,12 +3798,13 @@ function sessionComment(sc) {
 function settleOpen() {
   var shouldSave = SESS.active;
   var sc = SESS.finish();
-  if (shouldSave) window.learningRecords.save('wechat', sc);
+  var comment = sessionComment(sc);
+  if (shouldSave) window.learningRecords.save('wechat', { ...sc, comment });
   document.getElementById('settleScore').textContent = sc.total;
   document.getElementById('siClicks').textContent = sc.clicks + ' / ' + sc.minClicks;
   document.getElementById('siHeard').textContent = sessFmtSec(sc.heardMs) + ' / ' + sessFmtSec(sc.totalMs);
   document.getElementById('siReact').textContent = sessFmtSec(sc.avgGapSec * 1000);
-  document.getElementById('settleText').textContent = sessionComment(sc);
+  document.getElementById('settleText').textContent = comment;
   tutCardHide();
   document.getElementById('tut').classList.remove('on');
   document.getElementById('settleView').classList.add('on');

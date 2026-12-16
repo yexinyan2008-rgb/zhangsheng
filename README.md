@@ -11,7 +11,7 @@ copyright 11
 node companion/server.mjs
 ```
 
-浏览器访问 http://127.0.0.1:4173。透明动作图处理使用 Python 3 和 Pillow。先在服务端运行 `python3 -m pip install -r companion/requirements.txt`，如果使用虚拟环境，将 `COMPANION_PYTHON` 指向该环境的 Python。真实生图需要在服务端配置 `DASHSCOPE_API_KEY`。默认使用北京地域和 `qwen-image-2.0-pro`，可通过 `DASHSCOPE_API_BASE` 配置对应地域或业务空间域名。照片及两张参考图会发送给阿里云百炼。提交成功后可关闭网页，下次用同一浏览器查看。成功结果持久保存，失败记录保留约七天，正式部署请将 `COMPANION_JOB_DIR` 指向持久磁盘。
+浏览器访问 http://127.0.0.1:4173。透明动作图处理使用 Python 3 和 Pillow。先在服务端运行 `python3 -m pip install -r companion/requirements.txt`，如果使用虚拟环境，将 `COMPANION_PYTHON` 指向该环境的 Python。真实生图需要在服务端配置 `DASHSCOPE_API_KEY`。默认使用北京地域和 `qwen-image-2.0-pro`，可通过 `DASHSCOPE_API_BASE` 配置对应地域或业务空间域名。照片及两张参考图会发送给阿里云百炼。掌声在内存中临时处理上传的原照片，任务结束后释放。生成的形象单独保存。提交成功后可关闭网页，下次用同一浏览器查看。成功结果持久保存，失败记录保留约七天，正式部署请将 `COMPANION_JOB_DIR` 指向持久磁盘。
 
 ### 小管家陪伴对话
 
@@ -32,3 +32,9 @@ node scripts/export-share.mjs "/path/to/掌声-微信转发版.html"
 ```
 
 转发版内嵌两门课程、语音和初始小管家的素材。重置小管家及个人生成的形象可在连接服务的站点使用。导出脚本只读取项目里的公共素材。
+
+### 家庭同步
+
+电脑打开「设置 → 家庭同步」并连接为管理端。生成新的小管家或在设置中保存选定形象后，已配对的长辈设备会更新形象。手机通过电脑生成的一次性邀请链接配对，完成课程并点「查看学习小结」后，电脑可在「学习记录」查看得分、用时和评语。
+
+跨网络部署使用 Node.js 24、HTTPS 和持久存储。在服务端设置 `FAMILY_ORIGIN`、`FAMILY_DB_PATH`、`FAMILY_ADMIN_KEY`、`COMPANION_ORIGIN` 和 `COMPANION_JOB_DIR`。管理密钥至少 24 个字符，保存在服务器环境变量中。局域网测试使用 `scripts/preview-family-lan.mjs`，手机可从同一局域网配对。

@@ -1402,12 +1402,13 @@ function settleOpen() {
   introStop();
   var shouldSave = SESS.active;
   var sc = SESS.finish();
-  if (shouldSave) window.learningRecords.save('alipay', sc);
+  var comment = sessionComment(sc);
+  if (shouldSave) window.learningRecords.save('alipay', { ...sc, comment });
   $('#settleScore').textContent = sc.total;
   $('#siClicks').textContent = sc.clicks + ' / ' + sc.minClicks;
   $('#siHeard').textContent = sessFmtSec(sc.heardMs) + ' / ' + sessFmtSec(sc.totalMs);
   $('#siReact').textContent = sessFmtSec(sc.avgGapSec * 1000);
-  $('#settleText').textContent = sessionComment(sc);
+  $('#settleText').textContent = comment;
   $('#settleView').classList.add('on');
   document.querySelector('.settle-home').focus();
 }

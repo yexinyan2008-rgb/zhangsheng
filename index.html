@@ -6,7 +6,9 @@
 <meta name="description" content="掌声为长辈提供微信和支付宝模拟练习，支持普通话和台语教学播报。">
 <title>掌声 · 手机练习</title>
 <link rel="stylesheet" href="companion/companion.css?v=6">
-<script defer src="companion/companion.js?v=11"></script>
+<link rel="stylesheet" href="chat/companion-chat.css">
+<script defer src="companion/companion.js?v=16"></script>
+<script defer src="chat/companion-chat.js"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; background: #f1f6fb; color: #102d44; font: 1.125rem/1.6 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
@@ -81,9 +83,15 @@
 .records-score span { font-size: 1rem; margin-left: .2rem; color: #667f92; }
 .records-data { margin-top: .5rem; display: grid; gap: .25rem; }
 .records-data-row { display: flex; justify-content: space-between; gap: 1rem; font-size: .95rem; color: #344f65; }
+.records-comment { margin-top: .75rem; color: #344f65; }
+#family-sync { margin-top: 1.2rem; }
+#family-sync [hidden] { display: none !important; }
+#family-invite-url { display: block; width: 100%; font: inherit; }
+#family-manage button { margin-top: .35rem; }
 .records-data-value { font-weight: 700; color: #102d44; text-align: right; }
 </style>
 <script defer src="learning-records.js"></script>
+<script defer src="family-sync.js"></script>
 </head>
 <body>
 <header class="wrap site-header">
@@ -140,6 +148,26 @@
     <button type="submit" value="save">保存</button>
     <button type="submit" value="cancel">取消</button>
   </form>
+  <section id="family-sync" hidden aria-labelledby="family-sync-title">
+    <h3 id="family-sync-title">家庭同步</h3>
+    <p id="family-status" role="status"></p>
+    <form id="family-login" hidden>
+      <label for="family-key">子女管理密钥</label>
+      <input id="family-key" type="password" required autocomplete="current-password" maxlength="256">
+      <button type="submit">子女登录</button>
+    </form>
+    <button id="family-local-login" type="button" hidden>在这台电脑连接家庭</button>
+    <button id="family-join" type="button" hidden>连接为长辈设备</button>
+    <div id="family-manage" hidden>
+      <button id="family-new-invite" type="button">生成长辈邀请链接</button>
+      <label id="family-invite-label" hidden>邀请链接
+        <input id="family-invite-url" type="url" readonly>
+      </label>
+      <button id="family-copy-invite" type="button" hidden>复制邀请链接</button>
+      <button id="family-revoke" type="button">解除所有长辈设备</button>
+    </div>
+    <button id="family-logout" type="button" hidden>退出此设备</button>
+  </section>
 </dialog>
 <dialog id="site-records" aria-labelledby="site-records-title">
   <form method="dialog" class="records-close">
@@ -160,15 +188,17 @@
   <button id="companion-avatar-button" type="button" aria-label="让伴学小管家做一个动作"><img id="companion-image" src="companion/default.png?v=2" alt="穿红色怪兽斗篷的伴学小管家"></button>
   <p class="companion-motion-hint"><span class="companion-tap-icon" aria-hidden="true">👆</span><span>戳一戳小管家</span></p>
   <p id="companion-greeting">您好，我是您的小管家</p>
-  <div id="companion-chat">
-    <button id="companion-chat-start" type="button" aria-haspopup="dialog">和小管家聊聊</button>
+  <div class="companion-chat-entries">
+    <button id="companion-enter-chat" type="button">进入管家聊天</button>
+    <button id="companion-chat-start" type="button" aria-haspopup="dialog">更多陪伴话题</button>
   </div>
+  <div id="companion-chat"></div>
   <details id="companion-creation">
     <summary>用家人照片制作小管家</summary>
     <form id="companion-avatar-form">
       <label for="companion-photo">选一张经家人同意使用、衣服看得清楚的照片（JPEG、PNG 或 WebP，最多 5 MB）</label>
       <input id="companion-photo" type="file" accept="image/jpeg,image/png,image/webp" required>
-      <p>点「生成形象」后，照片会发给阿里云百炼，作为服装参考。</p>
+      <p>点「生成形象」后，照片会发给阿里云百炼，作为服装参考。掌声仅在生成期间临时处理原照片，用完即清除，只保存生成的小管家形象。阿里云百炼按其服务条款处理上传数据。</p>
       <button type="submit">生成形象</button>
       <button type="button" id="companion-reset" hidden>换回默认形象</button>
     </form>

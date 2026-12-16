@@ -11,10 +11,18 @@
     greeting.textContent = (titles.get(gender) || '') + '您好，我是您的小管家';
   }
 
-  settingsButton.addEventListener('click', () => {
+  function populateSettings() {
     settingsForm.elements.gender.value = titles.has(gender) ? gender : '';
     refreshCompanionChoices();
+  }
+
+  settingsButton.addEventListener('click', () => {
+    populateSettings();
     settings.showModal();
+  });
+  document.addEventListener('family:prepare-settings', populateSettings);
+  document.addEventListener('family:avatar-selected', () => {
+    if (job) localStorage.setItem(keepSelectionKey, job);
   });
   settingsForm.addEventListener('submit', event => {
     if (event.submitter?.value !== 'save') return;
@@ -77,6 +85,9 @@
   const savedKey = 'zhangsheng.companion.saved';
   const libraryKey = 'zhangsheng.companion.library';
   const validId = /^[a-f0-9]{64}$/;
+  let familySettings = null;
+  let delayedFamilySettings;
+  const currentAvatar = () => familySettings?.avatar ?? localStorage.getItem(savedKey) ?? '';
   const recovery = new URLSearchParams(location.hash.slice(1)).get('restore-companion');
   rememberCompanion(localStorage.getItem(savedKey));
   if (validId.test(recovery || '')) {
@@ -115,20 +126,21 @@
 
   function refreshCompanionChoices() {
     const choice = settingsForm.elements.companion;
-    const saved = localStorage.getItem(savedKey) || '';
+    const saved = currentAvatar();
     choice.replaceChildren(new Option('初始红斗篷', ''));
     companionLibrary().forEach((id, index) => choice.add(new Option('已保存形象 ' + (index + 1), id)));
+    if (saved && !companionLibrary().includes(saved)) choice.add(new Option('家庭同步形象', saved));
     choice.value = saved;
   }
 
-  function selectCompanion(id) {
-    if (job) localStorage.setItem(keepSelectionKey, job);
+  function selectCompanion(id, persist = true) {
+    if (persist && job) localStorage.setItem(keepSelectionKey, job);
     if (id) {
-      localStorage.setItem(savedKey, id);
+      if (persist) localStorage.setItem(savedKey, id);
       void restoreSavedImage();
       return;
     }
-    localStorage.removeItem(savedKey);
+    if (persist) localStorage.removeItem(savedKey);
     stopJump();
     customSrc = undefined;
     customFrames = undefined;
@@ -138,6 +150,22 @@
     avatar.alt = defaultAlt;
     reset.hidden = true;
   }
+
+  function applyFamilySettings(next) {
+    const before = currentAvatar();
+    familySettings = next;
+    gender = next?.gender ?? localStorage.getItem(genderKey) ?? '';
+    updateGreeting();
+    if (before !== currentAvatar()) selectCompanion(currentAvatar(), false);
+  }
+
+  document.addEventListener('family:settings', event => {
+    if (playing && event.detail) delayedFamilySettings = event.detail;
+    else {
+      delayedFamilySettings = undefined;
+      applyFamilySettings(event.detail);
+    }
+  });
 
   document.querySelector('#site-remake-companion').addEventListener('click', () => {
     settings.close();
@@ -187,9 +215,9 @@
   }
 
   async function restoreSavedImage() {
-    const saved = localStorage.getItem(savedKey);
+    const saved = currentAvatar();
     if (!saved) return;
-    const stillRelevant = () => localStorage.getItem(savedKey) === saved;
+    const stillRelevant = () => currentAvatar() === saved;
     try {
       const response = await fetch(endpoint, {
         headers: { 'X-Companion-Job': saved }, signal: AbortSignal.timeout(15_000),
@@ -206,13 +234,14 @@
   async function checkJob(id) {
     if (id !== job) return;
     setBusy(true);
-    status.textContent = '正在后台制作。现在可以关闭网页，下次用这个浏览器回来查看。';
+    status.textContent = '正在后台制作小管家和动作。可以关闭网页，下次用这个浏览器回来查看。';
     try {
       const response = await fetch(endpoint, {
         headers: { 'X-Companion-Job': id }, signal: AbortSignal.timeout(15_000),
       });
       if (id !== job) return;
       if (response.status === 202) {
+        photo.value = '';
         timer = setTimeout(() => checkJob(id), 3000);
         return;
       }
@@ -220,25 +249,26 @@
         const result = await response.json().catch(() => ({}));
         const message = result.error || '暂时无法查看形象，请稍后再打开小管家。';
         if (response.status === 404 || response.status === 422) {
+          if (response.status === 422) photo.value = '';
           localStorage.setItem(failureKey, message);
           forgetJob();
         }
-        status.textContent = response.status === 422 && photo.files.length
-          ? message + ' 已保留选中的照片，可以直接再点「生成形象」。'
-          : message;
+        status.textContent = message;
       } else {
         const image = await response.blob();
         if (id !== job) return;
         if (!imageTypes.includes(image.type)) throw new Error('Unexpected response');
-        const shouldKeep = () => localStorage.getItem(keepSelectionKey) === id;
+        const shouldKeep = () => familySettings !== null || localStorage.getItem(keepSelectionKey) === id;
         if (!shouldKeep()) await showSavedImage(image, () => id === job && !shouldKeep());
         if (id !== job) return;
         if (shouldKeep()) {
+          const publish = familySettings !== null && localStorage.getItem(keepSelectionKey) !== id;
           rememberCompanion(id);
           localStorage.removeItem(keepSelectionKey);
           forgetJob();
           form.reset();
           status.textContent = '新形象已保存。可在设置中选用。';
+          if (publish) document.dispatchEvent(new CustomEvent('family:new-avatar', { detail: id }));
           setBusy(false);
           return;
         }
@@ -271,11 +301,11 @@
   }
 
   async function prepareGroundedAction(sheet, standing, idle, index) {
-    const bow = index === 2;
+    const useHeadScale = index === 1 || index === 2 || index === 4;
     if (sheet.naturalWidth === 2 * sheet.naturalHeight) {
-      return fitFrames(splitFrames(sheet, 4, false).slice(1), standing, bow);
+      return fitFrames(splitFrames(sheet, 4, false).slice(1), standing, useHeadScale);
     }
-    const [pose] = await fitFrames(splitFrames(sheet, 1, false), standing, bow);
+    const [pose] = await fitFrames(splitFrames(sheet, 1, false), standing, useHeadScale);
     return [idle, pose, idle];
   }
 
@@ -312,8 +342,8 @@
           URL.revokeObjectURL(url);
         }
       }));
-      if (localStorage.getItem(savedKey) !== id) return;
-      customExtra = results.filter(Boolean);
+      if (currentAvatar() !== id) return;
+      customExtra = results;
     } catch {
       // The saved portrait remains usable independently of its action files.
     }
@@ -442,17 +472,38 @@
     avatar.src = customSrc || defaultIdle;
   }
 
+  function finishMotion() {
+    stopJump();
+    if (delayedFamilySettings) {
+      const next = delayedFamilySettings;
+      delayedFamilySettings = undefined;
+      applyFamilySettings(next);
+    }
+  }
+
   avatarButton.addEventListener('click', () => {
     if (playing) return;
     const frames = customSrc ? customFrames : defaultFrames;
     const extra = customSrc ? customExtra : defaultExtra;
-    const actions = extra.map((frames, index) => ({
+    const actions = extra.flatMap((frames, index) => frames ? [{
       name: String(index), frames, order: [0, 1, 2], durations: [200, 320, 240],
-    }));
+    }] : []);
     const jump = frames
       ? { name: 'jump', frames, order: [1, 2, 3], durations: [140, 260, 150], jump: true }
       : null;
     if (jump) actions.push(jump);
+    if (!actions.length) {
+      const height = reduceMotion.matches ? 4 : 22;
+      playing = true;
+      animation = avatar.animate([
+        { transform: 'translateY(0)', easing: 'ease-out' },
+        { transform: 'translateY(-' + height + 'px)', easing: 'ease-in' },
+        { transform: 'translateY(0)' },
+      ], { duration: 440, iterations: 2 });
+      animation.onfinish = finishMotion;
+      avatarButton.dispatchEvent(new CustomEvent('companion:motion', { detail: { name: 'idle' } }));
+      return;
+    }
     const signature = actions.map(action => action.name).join(',');
     if (actionSignature !== signature) {
       actionSignature = signature;
@@ -472,10 +523,11 @@
       ? remaining.filter(name => name !== action.name)
       : actions.filter(item => item.name !== action.name).map(item => item.name);
     playing = true;
+    avatarButton.dispatchEvent(new CustomEvent('companion:motion', { detail: { name: action.name } }));
     function play(index, round) {
       const pose = action.order[index];
       if (pose === undefined) {
-        if (round === 2) return stopJump();
+        if (round === 2) return finishMotion();
         animation?.cancel();
         avatar.src = customSrc || defaultIdle;
         frameTimer = setTimeout(() => play(0, 2), 130);
@@ -507,12 +559,16 @@
   });
 
   dialog.addEventListener('close', () => {
-    stopJump();
+    finishMotion();
     launch.focus();
     document.dispatchEvent(new Event('companion:close'));
   });
 
   reset.addEventListener('click', () => {
+    if (familySettings !== null) {
+      status.textContent = '请在右上角设置里选择「初始红斗篷」并保存。';
+      return;
+    }
     selectCompanion('');
     status.textContent = '已换回初始红斗篷。之前的形象仍可在设置中选回。';
     photo.focus();
@@ -551,6 +607,7 @@
         setBusy(false);
         return;
       }
+      photo.value = '';
       void checkJob(id);
     } catch {
       status.textContent = '上传连接中断，正在检查是否已提交。';

@@ -19,10 +19,20 @@ const companion = read('companion/companion.js')
 const recordsTag = '<script src="learning-records.js"></script>';
 const recordsSource = read('learning-records.js');
 const chat = read('chat/index.html');
+const offlineChatVoice = Array.from({ length: 5 }, (_, index) =>
+  dataUri('chat/voice-' + index + '.m4a', 'audio/mp4'));
+const companionChat = read('chat/companion-chat.js')
+  .replace("'chat/voice-' + action + '.m4a'", 'offlineChatVoice[action]');
+const offlineChat = 'const offlineChatVoice = ' + JSON.stringify(offlineChatVoice) + ';\n' + companionChat;
 for (const [, script] of chat.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) new Script(script);
 const chatAttribute = chat.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
   .replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const home = read('index.html')
+  .replace('<script defer src="family-sync.js"></script>', '')
+  .replace('<script defer src="chat/companion-chat.js"></script>', '')
+  .replace('<link rel="stylesheet" href="chat/companion-chat.css">', () =>
+    '<style>' + read('chat/companion-chat.css') + '</style>')
+  .replace(/<section id="family-sync"[\s\S]*?<\/section>/, '')
   .replace('src="chat/index.html"', () => 'srcdoc="' + chatAttribute + '"')
   .replace('<script defer src="learning-records.js"></script>', '')
   .replace(/<link rel="stylesheet" href="companion\/companion\.css[^"]*">/, () =>
@@ -91,7 +101,7 @@ const offlineCompanion = `{
   };
   ${companion}
 }`;
-for (const script of [offlineCompanion, recordsSource, player]) new Script(script);
+for (const script of [offlineCompanion, offlineChat, recordsSource, player]) new Script(script);
 for (const html of Object.values(courses)) {
   for (const [, script] of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) new Script(script);
 }
@@ -100,6 +110,6 @@ const bundle = home.replace('</body>', () => `
 <style>[hidden]{display:none!important}</style>
 <iframe id="offline-course" hidden allow="autoplay; microphone" style="position:fixed;inset:0;width:100%;height:100%;border:0;background:white"></iframe>
 <script type="application/json" id="offline-courses">${JSON.stringify(courses).replaceAll('<', '\\u003c')}</script>
-<script>${offlineCompanion}\n${recordsSource}\n${player}</script>
+<script>${offlineCompanion}\n${offlineChat}\n${recordsSource}\n${player}</script>
 </body>`);
 writeFileSync(resolve(output), bundle, { flag: 'wx' });

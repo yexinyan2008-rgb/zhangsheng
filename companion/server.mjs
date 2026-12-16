@@ -5,6 +5,7 @@ import { createReadStream } from 'node:fs';
 import { readFile, stat, mkdir, writeFile, rm, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { createFamilySync } from './family-sync.mjs';
 
 const key = process.env.DASHSCOPE_API_KEY;
 const model = process.env.DASHSCOPE_IMAGE_MODEL || 'qwen-image-2.0-pro';
@@ -13,9 +14,9 @@ const endpoint = new URL('/api/v1/services/aigc/multimodal-generation/generation
 const asImage = (bytes, type) => ({ image: 'data:' + type + ';base64,' + bytes.toString('base64') });
 const transparencyScript = fileURLToPath(new URL('transparent-png.py', import.meta.url));
 
-function makeTransparent(png, single = false) {
+function processPoseImage(png, mode) {
   return new Promise((resolve, reject) => {
-    const child = execFile(process.env.COMPANION_PYTHON || 'python3', [transparencyScript, ...(single ? ['single'] : [])], {
+    const child = execFile(process.env.COMPANION_PYTHON || 'python3', [transparencyScript, mode], {
       encoding: 'buffer', maxBuffer: 12 * 1024 ** 2, timeout: 20_000,
     }, (error, stdout) => error ? reject(error) : resolve(stdout));
     child.stdin.on('error', () => {});
@@ -26,8 +27,9 @@ function makeTransparent(png, single = false) {
 const actionPathFor = (id, index) => join(jobDir, id + '.grounded-v3-' + index + '.png');
 
 const maxBytes = 5 * 1024 ** 2;
-const [prompt, proportionsReference, faceStyleReference] = await Promise.all([
+const [prompt, groundedPrompt, proportionsReference, faceStyleReference] = await Promise.all([
   readFile(new URL('avatar-prompt.txt', import.meta.url), 'utf8'),
+  readFile(new URL('grounded-action-prompt.txt', import.meta.url), 'utf8'),
   readFile(new URL('references/proportion-guide.png', import.meta.url)),
   readFile(new URL('references/face-style.png', import.meta.url)),
 ]);
@@ -38,10 +40,11 @@ const photoTypes = new Map([
 ]);
 const staticTypes = {
   html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8',
-  js: 'text/javascript; charset=utf-8', jpg: 'image/jpeg', png: 'image/png', wav: 'audio/wav',
+  js: 'text/javascript; charset=utf-8', jpg: 'image/jpeg', png: 'image/png', wav: 'audio/wav', m4a: 'audio/mp4',
 };
 const jobDir = resolve(process.env.COMPANION_JOB_DIR || join(tmpdir(), 'zhangsheng-companion'));
 await mkdir(jobDir, { recursive: true, mode: 0o700 });
+const familySync = await createFamilySync(jobDir);
 const activeJobs = new Set();
 let busy = false;
 const retentionMs = 7 * 24 * 60 * 60 * 1000;
@@ -79,8 +82,9 @@ async function generate(req, res, id) {
   while (recentStarts.length && now - recentStarts[0] >= 60_000) recentStarts.shift();
   if (busy || recentStarts.length >= 3) return json(res, 429, '生图服务正忙，请稍后再试。');
   busy = true;
+  const chunks = [];
+  let bytes;
   try {
-    const chunks = [];
     let length = 0;
     for await (const chunk of req.iterator({ destroyOnReturn: false })) {
       length += chunk.length;
@@ -91,7 +95,7 @@ async function generate(req, res, id) {
       }
       chunks.push(chunk);
     }
-    const bytes = Buffer.concat(chunks);
+    bytes = Buffer.concat(chunks);
     if (!format.valid(bytes)) return json(res, 400, '无法读取这张照片，请换一张。');
 
     const input = {
@@ -125,6 +129,8 @@ async function generate(req, res, id) {
     console.error('Avatar submission failed:', error.name);
     if (!res.destroyed) json(res, 500, '未能提交照片，请稍后再试。');
   } finally {
+    bytes?.fill(0);
+    for (const chunk of chunks) chunk.fill(0);
     if (!activeJobs.has(id)) busy = false;
   }
 }
@@ -164,34 +170,80 @@ async function requestSprite(input) {
   return png;
 }
 
-async function completeJob(id, pending, input) {
-  let failure = '上次生成没有完成，请重试。';
+const groundedActions = [
+  '挥手：右手举到脸旁，掌心向前，左手放松',
+  '鼓掌：双手在胸前拍合，手掌相对',
+  '鞠躬：腰部前倾、低头，双手交叠于身前',
+  '竖大拇指：一只手竖起拇指，另一只手放松',
+  '思考：一只手食指轻抵下巴、微微歪头，另一只手放松',
+];
+
+async function generateJump(input) {
+  const content = input.input.messages[0].content;
   try {
-    const png = await requestSprite(input);
-    let transparentPng;
+    const strip = await requestSprite(input);
     try {
-      transparentPng = await makeTransparent(png);
+      return await processPoseImage(strip, 'jump');
     } catch {
-      failure = '这次没能得到可用的透明形象，请重新生成。';
-      const content = input.input.messages[0].content;
-      const standingPrompt = prompt.split('输出一张横向四格')[0]
-        + '只输出一个独立的全身站姿角色。完整头脚，四周留空，使用均匀纯洋红色 #FF00FF 背景供去底。没有阴影、文字或边框。';
-      const standingPng = await requestSprite({
+      const gridPrompt = prompt.split('输出一张横向四格')[0]
+        + '输出一张 1024 × 1024 的正方形动作图，分成两行两列。'
+        + '左上：站直。右上：屈膝收肘。左下：双脚腾空并抬起双手。右下：张开双臂、屈膝落地。'
+        + '四格是同一角色，头身比、衣服和大小一致。每格完整画出头、手和脚，四周至少留一圈空白。'
+        + '使用均匀纯洋红色背景 #FF00FF，无分割线、文字或影子。';
+      const grid = await requestSprite({
         ...input,
-        input: { messages: [{ role: 'user', content: [...content.slice(0, -1), { text: standingPrompt }] }] },
+        input: { messages: [{ role: 'user', content: [...content.slice(0, -1), { text: gridPrompt }] }] },
         parameters: { ...input.parameters, size: '1024*1024' },
       });
-      transparentPng = await makeTransparent(standingPng, true);
+      return await processPoseImage(grid, 'jump');
     }
-    await writeFile(join(jobDir, id + '.png'), transparentPng, { mode: 0o600 });
+  } finally {
+    content.shift();
+  }
+}
+
+async function generateGroundedPose(standing, motion) {
+  const actionInput = {
+    model,
+    input: { messages: [{ role: 'user', content: [
+      asImage(standing, 'image/png'),
+      { text: groundedPrompt.replace('{动作}', motion) },
+    ] }] },
+    parameters: { n: 1, size: '1024*1024', prompt_extend: false, watermark: false },
+  };
+  const pose = await requestSprite(actionInput);
+  try {
+    return await processPoseImage(pose, 'pose');
+  } catch {
+    return processPoseImage(await requestSprite(actionInput), 'pose');
+  }
+}
+
+async function completeJob(id, pending, input) {
+  let failure = '这次没能生成完整的跳跃动作，请重新选择照片再试。';
+  const written = [];
+  try {
+    const jump = await generateJump(input);
+    failure = '这次没能生成全部五个动作，当前小管家已保留。请重新选择照片再试。';
+    const standing = await processPoseImage(jump, 'standing');
+    for (const [index, motion] of groundedActions.entries()) {
+      const pose = await generateGroundedPose(standing, motion);
+      const path = actionPathFor(id, index);
+      written.push(path);
+      await writeFile(path, pose, { mode: 0o600 });
+    }
+    const portrait = join(jobDir, id + '.png');
+    written.push(portrait);
+    await writeFile(portrait, jump, { mode: 0o600 });
   } catch (error) {
+    await Promise.allSettled(written.map(path => rm(path, { force: true })));
     if (error.name === 'TimeoutError') {
       failure = '生图服务等待超时，请稍后再试。';
     } else if (error instanceof TypeError && error.cause) {
       failure = '后台连不上生图服务，请检查网络后重试。';
     }
     failure = error.userMessage || failure;
-    console.error('Avatar job failed:', error.message, error.cause?.code || '');
+    console.error('Avatar job failed:', error.name, error.cause?.code || '');
     await writeFile(join(jobDir, id + '.failed'), failure, { mode: 0o600 }).catch(() => {});
   } finally {
     await rm(pending, { force: true }).catch(() => {});
@@ -222,6 +274,7 @@ async function jobResult(res, id) {
 
 async function actionResult(req, res, id, index) {
   if (req.method !== 'GET' || !index) return res.writeHead(405).end();
+  if (activeJobs.has(id)) return res.writeHead(202, { 'Cache-Control': 'no-store' }).end();
   const png = await readFile(actionPathFor(id, index)).catch(() => null);
   if (!png) return res.writeHead(404, { 'Cache-Control': 'no-store' }).end();
   res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }).end(png);
@@ -229,6 +282,11 @@ async function actionResult(req, res, id, index) {
 
 const server = createServer(async (req, res) => {
   const path = req.url.split('?')[0];
+  if (path.startsWith('/api/family/')) return familySync(req, res, path.slice('/api/family'.length));
+  if (req.headers['x-zhangsheng-lan'] === '1' && path.startsWith('/api/companion/') &&
+      !familySync.canReadAvatar?.(req, req.headers['x-companion-job'])) {
+    return json(res, 403, '请先连接家庭，再查看当前小管家。');
+  }
   const actionPath = /^\/api\/companion\/actions(?:\/([0-4]))?$/.exec(path);
   if (actionPath) {
     const id = req.headers['x-companion-job'];
@@ -243,7 +301,7 @@ const server = createServer(async (req, res) => {
     return json(res, 405, '请从主页提交照片。');
   }
   const file = path === '/' ? '/index.html' : path;
-  const publicFile = /^\/(?:index\.html|wechat\.html|alipay\.html|learning-records\.js|chat\/index\.html|wechat-icon\.jpg|alipay-icon\.png|companion\/(?:companion\.(?:css|js)|(?:default|jump-poses|default-action-[0-4])\.png)|audio\/[\w-]+\.wav)$/;
+  const publicFile = /^\/(?:index\.html|wechat\.html|alipay\.html|learning-records\.js|family-sync\.js|chat\/(?:index\.html|companion-chat\.(?:css|js)|voice-[0-4]\.m4a)|wechat-icon\.jpg|alipay-icon\.png|companion\/(?:companion\.(?:css|js)|(?:default|jump-poses|default-action-[0-4])\.png)|audio\/[\w-]+\.wav)$/;
   if (!['GET', 'HEAD'].includes(req.method) || !publicFile.test(file)) {
     return json(res, 404, '没有找到这个页面。');
   }

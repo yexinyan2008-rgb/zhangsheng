@@ -1,10 +1,44 @@
 (() => {
   const key = 'zhangsheng.records';
+  const pendingKey = 'zhangsheng.family.pending-records';
+  const roleKey = 'zhangsheng.family.role';
   const apps = { wechat: '微信教学', alipay: '支付宝教学' };
   const metrics = ['total', 'clicks', 'minClicks', 'heardMs', 'totalMs', 'avgGapSec'];
   const maxRecords = 200;
   let memory = [];
   let canStore = true;
+  let syncing;
+
+  function storedRole() {
+    try { return window.localStorage.getItem(roleKey); } catch { return null; }
+  }
+
+  function pending() {
+    try {
+      const value = JSON.parse(window.localStorage.getItem(pendingKey) || '[]');
+      return Array.isArray(value) ? value.filter(validRecord) : [];
+    } catch { return []; }
+  }
+
+  function writePending(records) {
+    try { window.localStorage.setItem(pendingKey, JSON.stringify(records)); } catch {}
+  }
+
+  function syncPending() {
+    if (syncing || storedRole() !== 'elder' || !['http:', 'https:'].includes(location.protocol)) return syncing;
+    syncing = (async () => {
+      for (const record of pending()) {
+        if (storedRole() !== 'elder') break;
+        const response = await fetch('/api/family/records', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(record), signal: AbortSignal.timeout?.(8000)
+        });
+        if (!response.ok && response.status !== 400) break;
+        writePending(pending().filter(item => item.id !== record.id));
+      }
+    })().catch(() => {}).finally(() => { syncing = null; });
+    return syncing;
+  }
 
   function validRecord(record) {
     return record && Object.hasOwn(apps, record.app) &&
@@ -33,10 +67,17 @@
     const record = { app, t: Date.now() };
     for (const name of metrics) record[name] = score?.[name];
     if (!validRecord(record)) return;
+    if (typeof score.comment === 'string') record.comment = score.comment.slice(0, 450);
 
     if (window.parent !== window && window.location.href === 'about:srcdoc') {
       window.parent.postMessage({ type: 'zhangsheng-record', record }, '*');
       return;
+    }
+    if (storedRole() === 'elder' && ['http:', 'https:'].includes(location.protocol)) {
+      record.id = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+        value => value.toString(16).padStart(2, '0')).join('');
+      writePending([...pending(), record].slice(-maxRecords));
+      void syncPending();
     }
     memory = [...read(), record].slice(-maxRecords);
     if (!canStore) return;
@@ -47,7 +88,8 @@
     }
   }
 
-  window.learningRecords = { save };
+  window.learningRecords = { save, syncPending };
+  window.addEventListener('online', syncPending);
 
   const button = document.querySelector('#site-records-button');
   if (!button) return;
@@ -89,6 +131,7 @@
       data.append(row);
     }
     card.append(header, score, data);
+    if (record.comment) card.append(element('p', 'records-comment', record.comment));
     return card;
   }
 
@@ -107,16 +150,53 @@
     return lines;
   }
 
+  const isFamilyViewer = () => storedRole() === 'child';
+  let reports = [];
+  let reportMessage = '';
+  let fetching;
+
+  function renderSummary() {
+    const lines = isFamilyViewer() && reportMessage ? [reportMessage] : summarize(isFamilyViewer() ? reports : read());
+    summaryBody.replaceChildren(...lines.map(line => element('p', '', line)));
+  }
+
+  function renderRecords() {
+    const records = (isFamilyViewer() ? reports.slice() : read()).sort((a, b) => b.t - a.t);
+    list.replaceChildren(...(records.length
+      ? records.map(renderCard)
+      : [element('p', 'records-empty', reportMessage || '还没有学习记录，先学一课吧。')]));
+    if (summaryDialog.open) renderSummary();
+  }
+
+  function refreshReports() {
+    if (!isFamilyViewer() || !dialog.open || fetching) return;
+    fetching = (async () => {
+      try {
+        const response = await fetch('/api/family/records', { cache: 'no-store', signal: AbortSignal.timeout?.(8000) });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        reports = data.records.filter(validRecord);
+        reportMessage = '';
+      } catch {
+        reports = [];
+        reportMessage = '暂时无法读取手机学习报告，请稍后重试。';
+      }
+      if (dialog.open) renderRecords();
+    })().finally(() => { fetching = null; });
+  }
+
   summaryButton.addEventListener('click', () => {
-    summaryBody.replaceChildren(...summarize(read()).map(line => element('p', '', line)));
+    renderSummary();
     summaryDialog.showModal();
+    refreshReports();
   });
 
   button.addEventListener('click', () => {
-    const records = read().sort((a, b) => b.t - a.t);
-    list.replaceChildren(...(records.length
-      ? records.map(renderCard)
-      : [element('p', 'records-empty', '还没有学习记录，先学一课吧。')]));
+    reportMessage = isFamilyViewer() ? '正在读取手机学习报告…' : '';
+    reports = [];
+    renderRecords();
     dialog.showModal();
+    refreshReports();
   });
+  setInterval(() => { if (!document.hidden) refreshReports(); }, 10000);
 })();
