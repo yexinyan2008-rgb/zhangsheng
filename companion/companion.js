@@ -231,7 +231,7 @@
     }
   }
 
-  async function checkJob(id) {
+  async function checkJob(id, missingChecks = 0) {
     if (id !== job) return;
     setBusy(true);
     status.textContent = '正在后台制作小管家和动作。可以关闭网页，下次用这个浏览器回来查看。';
@@ -245,11 +245,19 @@
         timer = setTimeout(() => checkJob(id), 3000);
         return;
       }
-      if (!response.ok) {
+      if (response.status === 404) {
+        if (missingChecks < 2) {
+          status.textContent = '正在确认生成结果。';
+          timer = setTimeout(() => checkJob(id, missingChecks + 1), 2000);
+          return;
+        }
+        // Keep the job reference so a restored service can return the result on a later visit.
+        status.textContent = '暂时找不到这次生成结果，已保留当前小管家。';
+      } else if (!response.ok) {
         const result = await response.json().catch(() => ({}));
         const message = result.error || '暂时无法查看形象，请稍后再打开小管家。';
-        if (response.status === 404 || response.status === 422) {
-          if (response.status === 422) photo.value = '';
+        if (response.status === 422) {
+          photo.value = '';
           localStorage.setItem(failureKey, message);
           forgetJob();
         }

@@ -265,6 +265,8 @@ async function completeJob(id, pending, input) {
 }
 
 async function jobResult(res, id) {
+  // A lookup started while generation was active can miss a result published just afterward.
+  const wasActive = activeJobs.has(id);
   try {
     const png = await readFile(join(jobDir, id + '.png'));
     res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
@@ -272,7 +274,7 @@ async function jobResult(res, id) {
   } catch (error) {
     if (error.code !== 'ENOENT') return json(res, 500, '暂时无法读取形象，请稍后再试。');
   }
-  if (activeJobs.has(id)) {
+  if (wasActive || activeJobs.has(id)) {
     res.writeHead(202, { 'Cache-Control': 'no-store' });
     return res.end();
   }
@@ -281,13 +283,14 @@ async function jobResult(res, id) {
   if (await stat(join(jobDir, id + '.pending')).catch(() => null)) {
     return json(res, 422, '后台服务重启了，请重新提交照片。');
   }
-  return json(res, 404, '生成记录已过期，请重新提交照片。');
+  return json(res, 404, '当前服务找不到这次生成记录。');
 }
 
 async function actionResult(req, res, id, index) {
   if (req.method !== 'GET' || !index) return res.writeHead(405).end();
+  const wasActive = activeJobs.has(id);
   const png = await readFile(actionPathFor(id, index)).catch(() => null);
-  if (!png) return res.writeHead(activeJobs.has(id) ? 202 : 404, { 'Cache-Control': 'no-store' }).end();
+  if (!png) return res.writeHead(wasActive || activeJobs.has(id) ? 202 : 404, { 'Cache-Control': 'no-store' }).end();
   res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }).end(png);
 }
 
