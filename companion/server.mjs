@@ -183,24 +183,21 @@ const groundedActions = [
   '思考：一只手食指轻抵下巴、微微歪头，另一只手放松',
 ];
 
-async function generateJump(input) {
+async function generateAvatar(input) {
   const content = input.input.messages[0].content;
   try {
     const strip = await requestSprite(input);
     try {
-      return await processPoseImage(strip, 'jump');
+      return { image: await processPoseImage(strip, 'legacy-strip'), hasJump: true };
     } catch {
-      const gridPrompt = prompt.split('输出一张横向四格')[0]
-        + '输出一张 1024 × 1024 的正方形动作图，分成两行两列。'
-        + '左上：站直。右上：屈膝收肘。左下：双脚腾空并抬起双手。右下：张开双臂、屈膝落地。'
-        + '四格是同一角色，头身比、衣服和大小一致。每格完整画出头、手和脚，四周至少留一圈空白。'
-        + '使用均匀纯洋红色背景 #FF00FF，无分割线、文字或影子。';
-      const grid = await requestSprite({
+      const standingPrompt = prompt.split('输出一张横向四格')[0]
+        + '只输出一个独立的全身站姿角色。完整头脚，四周留空，使用均匀纯洋红色 #FF00FF 背景供去底。没有阴影、文字或边框。';
+      const standing = await requestSprite({
         ...input,
-        input: { messages: [{ role: 'user', content: [...content.slice(0, -1), { text: gridPrompt }] }] },
+        input: { messages: [{ role: 'user', content: [...content.slice(0, -1), { text: standingPrompt }] }] },
         parameters: { ...input.parameters, size: '1024*1024' },
       });
-      return await processPoseImage(grid, 'jump');
+      return { image: await processPoseImage(standing, 'single'), hasJump: false };
     }
   } finally {
     content.shift();
@@ -237,11 +234,12 @@ async function saveJobImage(path, bytes) {
 
 async function completeJob(id, pending, input) {
   try {
-    const jump = await generateJump(input);
-    // A validated jump strip already contains the standing portrait and a playable motion.
-    await saveJobImage(join(jobDir, id + '.png'), jump);
+    const { image, hasJump } = await generateAvatar(input);
+    await saveJobImage(join(jobDir, id + '.png'), image);
+    if (!hasJump) return;
+
     try {
-      const standing = await processPoseImage(jump, 'standing');
+      const standing = await processPoseImage(image, 'standing');
       for (const [index, motion] of groundedActions.entries()) {
         try {
           const pose = await generateGroundedPose(standing, motion);
@@ -254,7 +252,7 @@ async function completeJob(id, pending, input) {
       console.error('Optional avatar actions unavailable:', error.name);
     }
   } catch (error) {
-    const failure = '这次未能制作出带动作的小管家，已保留当前形象。';
+    const failure = '这次未能制作出可用的小管家形象，已保留当前形象。';
     console.error('Avatar job failed:', error.name, error.cause?.code || '');
     await writeFile(join(jobDir, id + '.failed'), failure, { mode: 0o600 }).catch(() => {});
   } finally {
