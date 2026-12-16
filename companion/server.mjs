@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
-import { readFile, stat, mkdir, writeFile, rm, readdir } from 'node:fs/promises';
+import { readFile, stat, mkdir, writeFile, rename, rm, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createPublicRecords } from './public-records.mjs';
@@ -224,30 +224,37 @@ async function generateGroundedPose(standing, motion) {
   }
 }
 
+async function saveJobImage(path, bytes) {
+  const temporary = path + '.tmp';
+  try {
+    await writeFile(temporary, bytes, { mode: 0o600 });
+    await rename(temporary, path);
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
 async function completeJob(id, pending, input) {
-  let failure = '这次没能生成完整的跳跃动作，请重新选择照片再试。';
-  const written = [];
   try {
     const jump = await generateJump(input);
-    failure = '这次没能生成全部五个动作，当前小管家已保留。请重新选择照片再试。';
-    const standing = await processPoseImage(jump, 'standing');
-    for (const [index, motion] of groundedActions.entries()) {
-      const pose = await generateGroundedPose(standing, motion);
-      const path = actionPathFor(id, index);
-      written.push(path);
-      await writeFile(path, pose, { mode: 0o600 });
+    // A validated jump strip already contains the standing portrait and a playable motion.
+    await saveJobImage(join(jobDir, id + '.png'), jump);
+    try {
+      const standing = await processPoseImage(jump, 'standing');
+      for (const [index, motion] of groundedActions.entries()) {
+        try {
+          const pose = await generateGroundedPose(standing, motion);
+          await saveJobImage(actionPathFor(id, index), pose);
+        } catch (error) {
+          console.error('Optional avatar action failed:', index, error.name);
+        }
+      }
+    } catch (error) {
+      console.error('Optional avatar actions unavailable:', error.name);
     }
-    const portrait = join(jobDir, id + '.png');
-    written.push(portrait);
-    await writeFile(portrait, jump, { mode: 0o600 });
   } catch (error) {
-    await Promise.allSettled(written.map(path => rm(path, { force: true })));
-    if (error.name === 'TimeoutError') {
-      failure = '生图服务等待超时，请稍后再试。';
-    } else if (error instanceof TypeError && error.cause) {
-      failure = '后台连不上生图服务，请检查网络后重试。';
-    }
-    failure = error.userMessage || failure;
+    const failure = '这次未能制作出带动作的小管家，已保留当前形象。';
     console.error('Avatar job failed:', error.name, error.cause?.code || '');
     await writeFile(join(jobDir, id + '.failed'), failure, { mode: 0o600 }).catch(() => {});
   } finally {
@@ -258,16 +265,16 @@ async function completeJob(id, pending, input) {
 }
 
 async function jobResult(res, id) {
-  if (activeJobs.has(id)) {
-    res.writeHead(202, { 'Cache-Control': 'no-store' });
-    return res.end();
-  }
   try {
     const png = await readFile(join(jobDir, id + '.png'));
     res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
     return res.end(png);
   } catch (error) {
     if (error.code !== 'ENOENT') return json(res, 500, '暂时无法读取形象，请稍后再试。');
+  }
+  if (activeJobs.has(id)) {
+    res.writeHead(202, { 'Cache-Control': 'no-store' });
+    return res.end();
   }
   const failure = await readFile(join(jobDir, id + '.failed'), 'utf8').catch(() => null);
   if (failure !== null) return json(res, 422, failure || '上次生成没有完成，请重试。');
@@ -279,9 +286,8 @@ async function jobResult(res, id) {
 
 async function actionResult(req, res, id, index) {
   if (req.method !== 'GET' || !index) return res.writeHead(405).end();
-  if (activeJobs.has(id)) return res.writeHead(202, { 'Cache-Control': 'no-store' }).end();
   const png = await readFile(actionPathFor(id, index)).catch(() => null);
-  if (!png) return res.writeHead(404, { 'Cache-Control': 'no-store' }).end();
+  if (!png) return res.writeHead(activeJobs.has(id) ? 202 : 404, { 'Cache-Control': 'no-store' }).end();
   res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }).end(png);
 }
 

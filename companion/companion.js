@@ -331,21 +331,25 @@
     const standing = customSize;
     const idle = customSrc;
     if (!standing || !idle) return;
-    try {
-      const results = await Promise.all(Array.from({ length: 5 }, async (_, index) => {
-        const response = await fetch(endpoint + '/' + index, { headers });
+    const stillRelevant = () => currentAvatar() === id && customSrc === idle && customSize === standing;
+    let pending = [0, 1, 2, 3, 4];
+    while (pending.length && stillRelevant()) {
+      const results = await Promise.allSettled(pending.map(async index => {
+        const response = await fetch(endpoint + '/' + index, { headers, signal: AbortSignal.timeout(15_000) });
+        if (response.status === 202) return index;
         if (response.status !== 200) return null;
         const url = URL.createObjectURL(await response.blob());
         try {
-          return await prepareGroundedAction(await loadSheet(url), standing, idle, index);
+          const frames = await prepareGroundedAction(await loadSheet(url), standing, idle, index);
+          if (stillRelevant()) customExtra[index] = frames;
         } finally {
           URL.revokeObjectURL(url);
         }
+        return null;
       }));
-      if (currentAvatar() !== id) return;
-      customExtra = results;
-    } catch {
-      // The saved portrait remains usable independently of its action files.
+      pending = results.flatMap(result =>
+        result.status === 'fulfilled' && result.value !== null ? [result.value] : []);
+      if (pending.length) await new Promise(resolve => setTimeout(resolve, 5000));
     }
   }
 
