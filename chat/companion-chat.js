@@ -5,6 +5,7 @@
   const hint = document.querySelector('.companion-motion-hint');
   const entry = document.querySelector('#companion-enter-chat');
   if (!dialog || !panel || !avatar || !hint || !entry) return;
+  const { CONTENT, DETAILS, DEEP } = qoderConversation;
 
   panel.insertAdjacentHTML('beforeend', `
     <div id="companion-chat-preview" hidden>
@@ -21,6 +22,7 @@
       </div>
       <section class="companion-answers" aria-labelledby="companion-chat-question">
         <div class="companion-answers-inner">
+          <p id="companion-chat-reply" hidden></p>
           <h2 id="companion-chat-question" tabindex="-1"></h2>
           <div id="companion-chat-options"></div>
         </div>
@@ -30,6 +32,7 @@
 
   const preview = panel.querySelector('#companion-chat-preview');
   const question = panel.querySelector('#companion-chat-question');
+  const reply = panel.querySelector('#companion-chat-reply');
   const options = panel.querySelector('#companion-chat-options');
   const answers = panel.querySelector('.companion-answers');
   const voice = panel.querySelector('#companion-action-voice');
@@ -49,37 +52,83 @@
     '我给您打个气，咱们试试看。'
   ];
   let clipIndex = 0;
-  const home = ['换个话题', 'start'];
-  const finish = ['今天先聊到这儿', 'finish'];
-  const scenes = {
-    start: ['您今天想聊些什么？', [['说说今天', 'today'], ['想起一个人', 'miss'], ['聊一件开心的事', 'happy'], finish]],
-    today: ['今天有什么小事让您印象挺深？', [['在阳台给花浇了水', 'flowers'], ['做了顿好吃的', 'fish'], home]],
-    happy: ['今天哪件小事让您高兴？', [['阳台的花长新叶了', 'flowers'], home, finish]],
-    flowers: ['看到花长出新叶，挺让人高兴的。您想再聊一会儿吗？', [home, finish]],
-    miss: ['今天有什么事，让您想起了那个人？', [['做了鱼，想起家人', 'fish'], ['想起一件以前的事', 'memory'], finish]],
-    fish: ['做饭的时候，很容易想起从前一起吃饭的人。您想继续说说吗？', [['再聊一会儿', 'memory'], ['看看可以怎么问候', 'draft'], finish]],
-    memory: ['有些小事，想起来还是记得很清楚。您可以慢慢回想一会儿。', [home, finish]],
-    draft: ['可以留一句：「今天做了鱼，吃饭的时候想起你。你有空了，咱们一起吃顿饭。」', [home, finish]],
-    finish: ['好，今天就聊到这里。', [['返回小管家', 'back'], ['再聊一会儿', 'start']]]
-  };
+  const synth = window.speechSynthesis;
 
-  function showScene(id) {
-    const [text, choices] = scenes[id];
+  function speak(text) {
+    audio.pause();
+    if (!synth || typeof SpeechSynthesisUtterance !== 'function') return;
+    synth.cancel();
+    const line = new SpeechSynthesisUtterance(text);
+    line.lang = 'zh-CN';
+    line.rate = 0.9;
+    synth.speak(line);
+  }
+
+  function showQuestion(text, choices, response = '') {
+    reply.textContent = response;
+    reply.hidden = !response;
     question.textContent = text;
-    options.replaceChildren(...choices.map(([label, next]) => {
+    options.replaceChildren(...choices.map(({ label, pick }) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = label;
-      button.addEventListener('click', () => next === 'back' ? leaveChat(true) : showScene(next));
+      button.addEventListener('click', pick);
       return button;
     }));
     answers.scrollTop = 0;
     question.focus({ preventScroll: true });
+    speak([response, text].filter(Boolean).join('\n'));
+  }
+
+  function openCourse(course) {
+    const link = document.querySelector('.course a[data-course="' + course + '"]');
+    leaveChat(false);
+    dialog.close();
+    link.click();
+  }
+
+  function showMenu(key) {
+    const menu = CONTENT[key];
+    const choices = menu.options.map(option => ({
+      label: option.title,
+      pick: () => {
+        if (option.open) openCourse(option.open);
+        else if (option.next) showMenu(option.next);
+        else startTopic(key, option.detail);
+      },
+    }));
+    if (key !== 'root') choices.push({ label: '回到第一题', pick: () => showMenu('root') });
+    showQuestion(menu.title, choices);
+  }
+
+  function startTopic(menu, topic) {
+    const info = DETAILS[topic].body.replace(/<\/li>/g, '。').replace(/<[^>]+>/g, '');
+    showRound(menu, topic, 0, info);
+  }
+
+  function showRound(menu, topic, index, response) {
+    const round = DEEP[topic][index];
+    if (!round) {
+      showQuestion('这一段聊完了。您想接着聊吗？', [
+        { label: '再聊一遍', pick: () => showMenu(menu) },
+        { label: '换个话题', pick: () => showMenu('chat_menu') },
+        { label: '回到第一题', pick: () => showMenu('root') },
+      ], response);
+      return;
+    }
+    showQuestion(round.q, [
+      ...round.options.map(option => ({
+        label: option.title,
+        pick: () => showRound(menu, topic, index + 1, option.reply),
+      })),
+      { label: '回到第一题', pick: () => showMenu('root') },
+    ], response);
   }
 
   function leaveChat(restoreFocus) {
     if (preview.hidden) return;
     audio.pause();
+    synth?.cancel();
     voice.hidden = true;
     voiceText.textContent = '';
     preview.hidden = true;
@@ -96,7 +145,7 @@
     preview.hidden = false;
     dialog.classList.add('companion-chat-mode');
     dialog.setAttribute('aria-labelledby', 'companion-chat-question');
-    showScene('start');
+    showMenu('root');
   });
 
   panel.querySelector('#companion-chat-back').addEventListener('click', () => leaveChat(true));
@@ -108,6 +157,7 @@
   });
 
   function playVoice() {
+    synth?.cancel();
     audio.currentTime = 0;
     audio.play().catch(() => {});
   }

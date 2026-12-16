@@ -43,3 +43,5 @@
 
 .companion-chat-entries { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .85rem; }
 #companion-dialog #companion-chat-start { margin: 0; background: white; color: #123652; border: 1px solid #cbdce8; }
+
+#companion-chat-reply { margin-bottom: .7rem; color: #344f65; font-size: 1rem; }
