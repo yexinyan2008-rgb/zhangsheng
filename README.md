@@ -11,7 +11,9 @@ copyright 11
 node companion/server.mjs
 ```
 
-浏览器访问 http://127.0.0.1:4173。透明动作图处理使用 Python 3 和 Pillow。先在服务端运行 `python3 -m pip install -r companion/requirements.txt`，如果使用虚拟环境，将 `COMPANION_PYTHON` 指向该环境的 Python。真实生图需要在服务端配置 `DASHSCOPE_API_KEY`。默认使用北京地域和 `qwen-image-2.0-pro`，可通过 `DASHSCOPE_API_BASE` 配置对应地域或业务空间域名。照片及两张参考图会发送给阿里云百炼。掌声在内存中临时处理上传的原照片，任务结束后释放。生成的形象单独保存。提交成功后可关闭网页，下次用同一浏览器查看。成功结果持久保存，失败记录保留约七天，正式部署请将 `COMPANION_JOB_DIR` 指向持久磁盘。
+服务默认监听所有 IPv4 接口（`0.0.0.0:4173`）。本机访问 http://127.0.0.1:4173，同一局域网内的其他设备访问 `http://电脑的局域网IP:4173`。仅限本机访问时，使用 `HOST=127.0.0.1 node companion/server.mjs`。家庭同步的本机测试模式也需要显式指定该地址。
+
+透明动作图处理使用 Python 3 和 Pillow。先在服务端运行 `python3 -m pip install -r companion/requirements.txt`，如果使用虚拟环境，将 `COMPANION_PYTHON` 指向该环境的 Python。真实生图需要在服务端配置 `DASHSCOPE_API_KEY`。默认使用北京地域和 `qwen-image-2.0-pro`，可通过 `DASHSCOPE_API_BASE` 配置对应地域或业务空间域名。照片及两张参考图会发送给阿里云百炼。掌声在内存中临时处理上传的原照片，任务结束后释放。生成的形象单独保存。提交成功后可关闭网页，下次用同一浏览器查看。成功结果持久保存，失败记录保留约七天，正式部署请将 `COMPANION_JOB_DIR` 指向持久磁盘。
 
 ### 小管家陪伴对话
 

@@ -34,7 +34,7 @@ async function readJSON(req) {
   return value;
 }
 
-export async function createFamilySync(jobDir) {
+export async function createFamilySync(jobDir, listenHost) {
   const key = process.env.FAMILY_ADMIN_KEY;
   if (!key) return (_req, res) => reply(res, 503, { error: '此站点尚未开启家庭同步。' });
   const origin = new URL(process.env.FAMILY_ORIGIN || 'http://127.0.0.1:' + (process.env.PORT || '4173'));
@@ -44,7 +44,7 @@ export async function createFamilySync(jobDir) {
   }
   const localTest = process.env.FAMILY_LOCAL_TEST === '1'
     && origin.protocol === 'http:' && origin.hostname === '127.0.0.1'
-    && (process.env.HOST || '127.0.0.1') === '127.0.0.1';
+    && listenHost === '127.0.0.1';
   if (key.length < 24 && !(localTest && /^\d{6}$/.test(key))) {
     throw new Error('FAMILY_ADMIN_KEY must be at least 24 characters outside loopback-only test mode.');
   }

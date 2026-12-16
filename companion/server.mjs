@@ -44,7 +44,8 @@ const staticTypes = {
 };
 const jobDir = resolve(process.env.COMPANION_JOB_DIR || join(tmpdir(), 'zhangsheng-companion'));
 await mkdir(jobDir, { recursive: true, mode: 0o700 });
-const familySync = await createFamilySync(jobDir);
+const listenHost = process.env.HOST || '0.0.0.0';
+const familySync = await createFamilySync(jobDir, listenHost);
 const activeJobs = new Set();
 let busy = false;
 const retentionMs = 7 * 24 * 60 * 60 * 1000;
@@ -322,6 +323,6 @@ const server = createServer(async (req, res) => {
   }
 });
 server.requestTimeout = 30_000;
-server.listen(Number(process.env.PORT || 4173), process.env.HOST || '127.0.0.1', () => {
+server.listen(Number(process.env.PORT || 4173), listenHost, () => {
   console.log('掌声已启动，端口', server.address().port);
 });
