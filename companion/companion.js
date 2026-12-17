@@ -210,7 +210,7 @@
     } finally {
       URL.revokeObjectURL(source);
     }
-    avatar.alt = '根据家人照片生成的 Q 版伴学小管家';
+    avatar.alt = '制作完成的 Q 版伴学小管家';
     reset.hidden = false;
   }
 
@@ -263,6 +263,7 @@
         }
         status.textContent = message;
       } else {
+        const localStanding = response.headers.get('X-Companion-Source') === 'local-standing';
         const image = await response.blob();
         if (id !== job) return;
         if (!imageTypes.includes(image.type)) throw new Error('Unexpected response');
@@ -275,7 +276,8 @@
           localStorage.removeItem(keepSelectionKey);
           forgetJob();
           form.reset();
-          status.textContent = '新形象已保存。可在设置中选用。';
+          status.textContent = localStanding
+            ? '本地制作的站立形象已保存。可在设置中选用。' : '新形象已保存。可在设置中选用。';
           if (publish) document.dispatchEvent(new CustomEvent('family:new-avatar', { detail: id }));
           setBusy(false);
           return;
@@ -287,7 +289,8 @@
         void loadActions(id);
         forgetJob();
         form.reset();
-        status.textContent = '形象做好了，已换到小管家上。';
+        status.textContent = localStanding
+          ? '本地制作的站立形象已保存并启用。' : '形象做好了，已换到小管家上。';
       }
     } catch {
       status.textContent = '暂时连不上生图服务，请稍后再打开小管家查看。';

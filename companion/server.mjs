@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
@@ -7,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createPublicRecords } from './public-records.mjs';
 import { createFamilySync } from './family-sync.mjs';
+import { isLocalStanding, makeLocalStanding } from './local-standing.mjs';
 
 const key = process.env.DASHSCOPE_API_KEY;
 const model = process.env.DASHSCOPE_IMAGE_MODEL || 'qwen-image-2.0-pro';
@@ -15,10 +17,10 @@ const endpoint = new URL('/api/v1/services/aigc/multimodal-generation/generation
 const asImage = (bytes, type) => ({ image: 'data:' + type + ';base64,' + bytes.toString('base64') });
 const transparencyScript = fileURLToPath(new URL('transparent-png.py', import.meta.url));
 
-function processPoseImage(png, mode) {
+function processPoseImage(png, mode, timeout = 20_000) {
   return new Promise((resolve, reject) => {
     const child = execFile(process.env.COMPANION_PYTHON || 'python3', [transparencyScript, mode], {
-      encoding: 'buffer', maxBuffer: 12 * 1024 ** 2, timeout: 20_000,
+      encoding: 'buffer', maxBuffer: 12 * 1024 ** 2, timeout,
     }, (error, stdout) => {
       if (error) reject(Object.assign(error, { avatarStage: 'image-processing', mode }));
       else resolve(stdout);
@@ -53,7 +55,8 @@ const familySync = await createFamilySync(jobDir, listenHost);
 const publicRecords = await createPublicRecords();
 const recordsScript = Buffer.from("document.documentElement.dataset.publicRecords = 'enabled';\n" +
   await readFile(new URL('../learning-records.js', import.meta.url), 'utf8'));
-const activeJobs = new Set();
+const activeJobs = new Map();
+const acceptingJobs = new Set();
 let busy = false;
 const retentionMs = 7 * 24 * 60 * 60 * 1000;
 
@@ -76,7 +79,6 @@ function json(res, status, error) {
 }
 
 async function generate(req, res, id) {
-  if (!key) return json(res, 503, '暂未启用照片生图，您可以继续使用默认小管家。');
   const origin = req.headers.origin;
   const allowedOrigin = process.env.COMPANION_ORIGIN || 'http://' + req.headers.host;
   if (origin !== allowedOrigin) return json(res, 403, '请从掌声主页提交照片。');
@@ -86,10 +88,11 @@ async function generate(req, res, id) {
   if (!format) return json(res, 415, '请选择 JPEG、PNG 或 WebP 照片。');
   if (Number(req.headers['content-length']) > maxBytes) return json(res, 413, '照片不能超过 5 MB。');
 
-  const now = Date.now();
-  while (recentStarts.length && now - recentStarts[0] >= 60_000) recentStarts.shift();
-  if (busy || recentStarts.length >= 3) return json(res, 429, '生图服务正忙，请稍后再试。');
-  busy = true;
+  if (activeJobs.has(id) || acceptingJobs.has(id)) {
+    return res.writeHead(202, { 'Cache-Control': 'no-store' }).end();
+  }
+  if (acceptingJobs.size >= 8) return json(res, 429, '上传较多，暂时无法接收照片。');
+  acceptingJobs.add(id);
   const chunks = [];
   let bytes;
   try {
@@ -106,31 +109,46 @@ async function generate(req, res, id) {
     bytes = Buffer.concat(chunks);
     if (!format.valid(bytes)) return json(res, 400, '无法读取这张照片，请换一张。');
 
-    const input = {
-      model,
-      input: { messages: [{ role: 'user', content: [
-        asImage(bytes, type),
-        asImage(proportionsReference, 'image/png'),
-        asImage(faceStyleReference, 'image/png'),
-        { text: prompt },
-      ] }] },
-      parameters: { n: 1, size: '2048*1024', prompt_extend: false, watermark: false },
-    };
+    const portrait = join(jobDir, id + '.png');
+    if (await stat(portrait).then(() => true, error => {
+      if (error.code === 'ENOENT') return false;
+      throw error;
+    })) return res.writeHead(202, { 'Cache-Control': 'no-store' }).end();
 
-    const pending = join(jobDir, id + '.pending');
-    if (await stat(join(jobDir, id + '.png')).catch(() => null)
-      || await stat(join(jobDir, id + '.failed')).catch(() => null)) {
-      return json(res, 409, '请重新提交照片。');
+    const sample = await processPoseImage(bytes, 'clothing-color', 1500).catch(() => null);
+    const sampledColor = sample?.toString().trim().split(/\s+/).map(Number);
+    const color = sampledColor?.length === 3 && sampledColor.every(value =>
+      Number.isInteger(value) && value >= 0 && value <= 255) ? sampledColor : undefined;
+    const now = Date.now();
+    while (recentStarts.length && now - recentStarts[0] >= 60_000) recentStarts.shift();
+    const useModel = key && !busy && recentStarts.length < 3;
+    if (useModel) {
+      busy = true;
+      activeJobs.set(id, 'portrait');
     }
     try {
-      await writeFile(pending, '', { flag: 'wx', mode: 0o600 });
+      await saveJobImage(portrait, makeLocalStanding(id, color));
     } catch (error) {
-      if (error.code === 'EEXIST') return json(res, 409, '这张照片已提交。');
+      if (useModel) {
+        activeJobs.delete(id);
+        busy = false;
+      }
       throw error;
     }
-    activeJobs.add(id);
-    recentStarts.push(Date.now());
-    void completeJob(id, pending, input);
+    if (useModel) {
+      const input = {
+        model,
+        input: { messages: [{ role: 'user', content: [
+          asImage(bytes, type),
+          asImage(proportionsReference, 'image/png'),
+          asImage(faceStyleReference, 'image/png'),
+          { text: prompt },
+        ] }] },
+        parameters: { n: 1, size: '2048*1024', prompt_extend: false, watermark: false },
+      };
+      recentStarts.push(Date.now());
+      void completeJob(id, input);
+    }
     res.writeHead(202, { 'Cache-Control': 'no-store' });
     res.end();
   } catch (error) {
@@ -139,12 +157,11 @@ async function generate(req, res, id) {
   } finally {
     bytes?.fill(0);
     for (const chunk of chunks) chunk.fill(0);
-    if (!activeJobs.has(id)) busy = false;
+    acceptingJobs.delete(id);
   }
 }
 
-async function requestSprite(input) {
-  const signal = AbortSignal.timeout(120_000);
+async function requestSprite(input, signal = AbortSignal.timeout(120_000)) {
   const upstream = await fetch(endpoint, {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
@@ -197,10 +214,11 @@ const groundedActions = [
 
 async function generateAvatar(input) {
   const content = input.input.messages[0].content;
+  const signal = AbortSignal.timeout(120_000);
   try {
-    const strip = await requestSprite(input);
+    const strip = await requestSprite(input, signal);
     try {
-      return { image: await processPoseImage(strip, 'legacy-strip'), hasJump: true };
+      return { image: await processPoseImage(strip, 'jump'), hasJump: true };
     } catch {
       const standingPrompt = prompt.split('输出一张横向四格')[0]
         + '只输出一个独立的全身站姿角色。完整头脚，四周留空，使用均匀纯洋红色 #FF00FF 背景供去底。没有阴影、文字或边框。';
@@ -208,7 +226,7 @@ async function generateAvatar(input) {
         ...input,
         input: { messages: [{ role: 'user', content: [...content.slice(0, -1), { text: standingPrompt }] }] },
         parameters: { ...input.parameters, size: '1024*1024' },
-      });
+      }, signal);
       return { image: await processPoseImage(standing, 'single'), hasJump: false };
     }
   } finally {
@@ -234,7 +252,7 @@ async function generateGroundedPose(standing, motion) {
 }
 
 async function saveJobImage(path, bytes) {
-  const temporary = path + '.tmp';
+  const temporary = path + '.' + randomUUID() + '.tmp';
   try {
     await writeFile(temporary, bytes, { mode: 0o600 });
     await rename(temporary, path);
@@ -244,11 +262,12 @@ async function saveJobImage(path, bytes) {
   }
 }
 
-async function completeJob(id, pending, input) {
+async function completeJob(id, input) {
   try {
     const { image, hasJump } = await generateAvatar(input);
     await saveJobImage(join(jobDir, id + '.png'), image);
     if (!hasJump) return;
+    activeJobs.set(id, 'actions');
 
     try {
       const standing = await processPoseImage(image, 'standing');
@@ -264,37 +283,51 @@ async function completeJob(id, pending, input) {
       console.error('Optional avatar actions unavailable:', error.name);
     }
   } catch (error) {
-    const failure = '这次未能制作出可用的小管家形象，已保留当前形象。';
-    console.error('Avatar job failed:', {
+    console.error('Using local standing avatar:', {
       stage: error.avatarStage, mode: error.mode, error: error.name, code: error.cause?.code || error.code,
       providerStatus: error.providerStatus, providerCode: error.providerCode,
     });
-    await writeFile(join(jobDir, id + '.failed'), failure, { mode: 0o600 }).catch(() => {});
   } finally {
-    await rm(pending, { force: true }).catch(() => {});
     activeJobs.delete(id);
     busy = false;
   }
 }
 
+function sendPortrait(res, image) {
+  res.writeHead(200, {
+    'Content-Type': 'image/png', 'Cache-Control': 'no-store',
+    'X-Companion-Source': isLocalStanding(image) ? 'local-standing' : 'generated',
+  });
+  res.end(image);
+}
+
 async function jobResult(res, id) {
-  // A lookup started while generation was active can miss a result published just afterward.
-  const wasActive = activeJobs.has(id);
+  const wasActive = activeJobs.has(id) || acceptingJobs.has(id);
+  const portrait = join(jobDir, id + '.png');
   try {
-    const png = await readFile(join(jobDir, id + '.png'));
-    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
-    return res.end(png);
+    const image = await readFile(portrait);
+    if (isLocalStanding(image) && activeJobs.get(id) === 'portrait') {
+      return res.writeHead(202, { 'Cache-Control': 'no-store' }).end();
+    }
+    return sendPortrait(res, image);
   } catch (error) {
-    if (error.code !== 'ENOENT') return json(res, 500, '暂时无法读取形象，请稍后再试。');
+    if (error.code !== 'ENOENT') return json(res, 500, '暂时无法读取形象。');
   }
-  if (wasActive || activeJobs.has(id)) {
-    res.writeHead(202, { 'Cache-Control': 'no-store' });
-    return res.end();
+  if (wasActive || activeJobs.has(id) || acceptingJobs.has(id)) {
+    return res.writeHead(202, { 'Cache-Control': 'no-store' }).end();
   }
-  const failure = await readFile(join(jobDir, id + '.failed'), 'utf8').catch(() => null);
-  if (failure !== null) return json(res, 422, failure || '上次生成没有完成，请重试。');
-  if (await stat(join(jobDir, id + '.pending')).catch(() => null)) {
-    return json(res, 422, '后台服务重启了，请重新提交照片。');
+
+  // Older accepted jobs can still be restored without access to the original photo.
+  try {
+    const legacy = await stat(join(jobDir, id + '.failed')).catch(() => null)
+      || await stat(join(jobDir, id + '.pending')).catch(() => null);
+    if (legacy) {
+      const image = makeLocalStanding(id);
+      await saveJobImage(portrait, image);
+      return sendPortrait(res, image);
+    }
+  } catch {
+    return json(res, 500, '暂时无法保存形象。');
   }
   return json(res, 404, '当前服务找不到这次生成记录。');
 }

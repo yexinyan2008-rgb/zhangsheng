@@ -5,10 +5,22 @@ from statistics import median
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 Image.MAX_IMAGE_PIXELS = 8_500_000
-with Image.open(sys.stdin.buffer) as source:
-    sprite = source.convert("RGBA")
-
 mode = sys.argv[1] if len(sys.argv) > 1 else "jump"
+with Image.open(sys.stdin.buffer) as source:
+    if mode == "clothing-color":
+        # Sample only the central lower half, without retaining image data or facial detail.
+        photo = ImageOps.exif_transpose(source).convert("RGB")
+        width, height = photo.size
+        sample = photo.crop((width * .32, height * .52, width * .68, height * .83))
+        if not all(sample.size):
+            sys.exit("Photo is too small to sample")
+        sample.thumbnail((32, 32))
+        indexed = sample.quantize(colors=6)
+        _, color = max(indexed.getcolors())
+        palette = indexed.getpalette()
+        print(*palette[color * 3:color * 3 + 3])
+        sys.exit()
+    sprite = source.convert("RGBA")
 if mode == "standing":
     if sprite.width != 2 * sprite.height or sprite.width % 4:
         sys.exit("Expected a normalized jump strip")
@@ -23,8 +35,6 @@ if mode == "standing":
 
 if mode == "single":
     columns, rows = 1, 1
-elif mode == "legacy-strip" and sprite.width == 2 * sprite.height:
-    columns, rows = 4, 1
 elif mode == "pose" and sprite.width == sprite.height:
     columns, rows = 1, 1
 elif mode == "jump" and sprite.width == sprite.height:
@@ -55,7 +65,7 @@ for index in range(rows * columns):
         cell.putdata(pixels)
 
     sprite.paste(cell, box)
-    if mode in ("single", "legacy-strip"):
+    if mode == "single":
         alpha = cell.getchannel("A")
         if alpha.histogram()[0] < width * height * .12 or not alpha.getbbox():
             sys.exit("Could not isolate every pose on a transparent background")
@@ -96,20 +106,9 @@ if mode == "single":
     border = Image.frombytes("L", (width, height), bytes(mask)).filter(ImageFilter.MaxFilter(5))
     sprite.putalpha(ImageChops.multiply(alpha, border))
 
-    sprite.save(sys.stdout.buffer, format="PNG")
-    sys.exit()
-
-
-if mode == "legacy-strip":
-    alpha = sprite.getchannel("A").point(lambda value: 255 if value > 36 else 0)
-    pitch = sprite.width / 4
-    for index in range(1, columns):
-        center = round(index * pitch)
-        spread = round(pitch * .35)
-        if not any(alpha.crop((x - 1, 0, x + 2, sprite.height)).getbbox() is None
-                   for x in range(center - spread, center + spread + 1)):
-            sys.exit("Missing a transparent gap between poses")
-    sprite.save(sys.stdout.buffer, format="PNG")
+    size = max(sprite.size)
+    standing = ImageOps.pad(sprite, (size, size), color=(0, 0, 0, 0))
+    standing.save(sys.stdout.buffer, format="PNG")
     sys.exit()
 
 
