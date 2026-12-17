@@ -4,6 +4,9 @@ from statistics import median
 
 from PIL import Image, ImageChops, ImageFilter, ImageOps
 
+if sys.argv[1:] == ["--check"]:
+    sys.exit(0)
+
 Image.MAX_IMAGE_PIXELS = 8_500_000
 with Image.open(sys.stdin.buffer) as source:
     sprite = source.convert("RGBA")
