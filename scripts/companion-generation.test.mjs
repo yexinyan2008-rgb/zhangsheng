@@ -8,9 +8,36 @@ import test from 'node:test';
 
 const root = new URL('../', import.meta.url);
 const photo = await readFile(new URL('companion/default.png', root));
-const mockProvider = `globalThis.fetch = async () => {
-  if (process.env.TEST_PROVIDER === 'pending') return new Promise(() => {});
-  return Response.json({code:'Arrearage'}, {status:403});
+const mockProvider = `import { existsSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+const { TEST_PROVIDER: mode, COMPANION_JOB_DIR: directory } = process.env;
+let mainRequests = 0;
+const actions = ['挥手', '鼓掌', '鞠躬', '竖大拇指', '思考'];
+globalThis.fetch = async (input, options) => {
+  if (mode === 'pending') return new Promise(() => {});
+  if (mode === 'reject') return Response.json({code:'Arrearage'}, {status:403});
+  const url = new URL(input);
+  if (url.hostname === 'mock-avatar.aliyuncs.com') {
+    return new Response(await readFile('companion/' + url.pathname.slice(1)));
+  }
+  const prompt = JSON.parse(options.body).input.messages[0].content.at(-1).text;
+  const index = actions.findIndex(action => prompt.includes('指定动作：' + action));
+  let name;
+  if (index < 0) {
+    mainRequests++;
+    name = mode === 'standing' ? 'default-action-0.png' : 'jump-poses.png';
+  } else {
+    if (index === 2) return Response.json({code:'Throttling'}, {status:429});
+    if (index === 4) {
+      await writeFile(join(directory, 'waiting-for-last-action'), String(mainRequests));
+      while (!existsSync(join(directory, 'finish-last-action'))) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+    }
+    name = 'default-action-' + index + '.png';
+  }
+  return Response.json({output:{choices:[{message:{content:[{image:'https://mock-avatar.aliyuncs.com/'+name}]}}]}});
 };`;
 
 async function setup(t) {
@@ -25,8 +52,15 @@ async function setup(t) {
   t.after(async () => { await stop(); await rm(dir, { recursive: true }); });
   const samplePython = join(dir, 'sample-python');
   async function start(provider = '') {
-    if (provider === 'pending') {
-      await writeFile(samplePython, '#!/bin/sh\nprintf "70 120 160\\n"\n', { mode: 0o700 });
+    if (provider && provider !== 'reject') {
+      const fakePython = `#!/bin/sh
+case "$2" in
+  clothing-color) printf "70 120 160\\n";;
+  jump) if [ "$TEST_PROVIDER" = "standing" ]; then exit 1; fi; cat;;
+  *) cat;;
+esac
+`;
+      await writeFile(samplePython, fakePython, { mode: 0o700 });
     }
     server = spawn(process.execPath, [
       '--import', 'data:text/javascript,' + encodeURIComponent(mockProvider), 'companion/server.mjs',
@@ -35,13 +69,13 @@ async function setup(t) {
       env: {
         ...process.env, HOST: '127.0.0.1', PORT: '0', FAMILY_ADMIN_KEY: '',
         COMPANION_JOB_DIR: dir, PUBLIC_RECORDS_DB_PATH: join(dir, 'records.sqlite'),
-        COMPANION_ORIGIN: '', COMPANION_PYTHON: provider === 'pending' ? samplePython : join(dir, 'missing-python'),
+        COMPANION_ORIGIN: '', COMPANION_PYTHON: provider && provider !== 'reject' ? samplePython : join(dir, 'missing-python'),
         DASHSCOPE_API_KEY: provider ? 'mock-provider-key' : '', TEST_PROVIDER: provider,
       },
     });
     const [line] = await once(server.stdout, 'data');
     const origin = 'http://127.0.0.1:' + String(line).trim().split(' ').at(-1);
-    return (id, body) => fetch(origin + '/api/companion/avatar', {
+    return (id, body, path = 'avatar') => fetch(origin + '/api/companion/' + path, {
       method: body ? 'POST' : 'GET',
       headers: { Origin: origin, 'X-Companion-Job': id, 'Content-Type': 'image/png', Connection: 'close' },
       body,
@@ -105,3 +139,45 @@ test('restores a prepared avatar after a service restart and recovers legacy job
   await result(request, legacy);
   assert.equal((await request('f'.repeat(64))).status, 404);
 });
+
+for (const mode of ['partial', 'standing']) {
+  test(`publishes the ${mode} batch only after its last action settles`, { timeout: 10000 }, async t => {
+    const { dir, start, stop } = await setup(t);
+    let request = await start(mode);
+    const id = '1'.repeat(64);
+    assert.equal((await request(id, photo)).status, 202);
+    async function waitForBatch() {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        const marker = await readFile(join(dir, 'waiting-for-last-action'), 'utf8').catch(() => null);
+        if (marker) return marker;
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      assert.fail('The fifth action did not start');
+    }
+    assert.equal(await waitForBatch(), mode === 'standing' ? '2' : '1');
+    assert.equal((await request(id)).status, 202);
+    assert.equal((await request(id, undefined, 'actions/0')).status, 202);
+    assert.deepEqual((await readdir(dir)).filter(name => name.endsWith('.avatar')), []);
+    await writeFile(join(dir, 'finish-last-action'), '');
+
+    let response;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      response = await request(id);
+      if (response.status !== 202) break;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('X-Companion-Source'), 'generated');
+    const expected = [200, 200, 404, 200, 200];
+    const getStatuses = async () => Promise.all(expected.map(async (_, index) => {
+      const action = await request(id, undefined, 'actions/' + index);
+      await action.arrayBuffer();
+      return action.status;
+    }));
+    assert.deepEqual(await getStatuses(), expected);
+    await stop();
+    request = await start();
+    assert.equal((await request(id)).headers.get('X-Companion-Source'), 'generated');
+    assert.deepEqual(await getStatuses(), expected);
+  });
+}

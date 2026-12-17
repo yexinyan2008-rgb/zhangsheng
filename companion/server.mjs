@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
-import { readFile, stat, mkdir, writeFile, rename, rm, readdir } from 'node:fs/promises';
+import { readFile, stat, mkdir, mkdtemp, writeFile, rename, rm, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createPublicRecords } from './public-records.mjs';
@@ -46,7 +46,8 @@ function processPoseImage(png, mode, timeout = 20_000) {
   });
 }
 
-const actionPathFor = (id, index) => join(jobDir, id + '.grounded-v3-' + index + '.png');
+const legacyActionPath = (id, index) => join(jobDir, id + '.grounded-v3-' + index + '.png');
+const bundlePath = id => join(jobDir, id + '.avatar');
 
 const maxBytes = 5 * 1024 ** 2;
 const [prompt, groundedPrompt, proportionsReference, faceStyleReference] = await Promise.all([
@@ -71,17 +72,20 @@ const familySync = await createFamilySync(jobDir, listenHost);
 const publicRecords = await createPublicRecords();
 const recordsScript = Buffer.from("document.documentElement.dataset.publicRecords = 'enabled';\n" +
   await readFile(new URL('../learning-records.js', import.meta.url), 'utf8'));
-const activeJobs = new Map();
+const activeJobs = new Set();
 const acceptingJobs = new Set();
 let busy = false;
 const retentionMs = 7 * 24 * 60 * 60 * 1000;
 
 async function removeExpiredJobs() {
   for (const name of await readdir(jobDir)) {
-    if (!/^[a-f0-9]{64}\.(pending|failed)$/.test(name) || activeJobs.has(name.split('.')[0])) continue;
+    const temporaryBatch = /^[a-f0-9]{64}\.batch-[A-Za-z0-9]+$/.test(name);
+    if ((!temporaryBatch && !/^[a-f0-9]{64}\.(pending|failed)$/.test(name)) || activeJobs.has(name.split('.')[0])) continue;
     const path = join(jobDir, name);
     const info = await stat(path).catch(() => null);
-    if (info && Date.now() - info.mtimeMs > retentionMs) await rm(path, { force: true });
+    if (info && Date.now() - info.mtimeMs > retentionMs) {
+      await rm(path, { force: true, recursive: temporaryBatch });
+    }
   }
 }
 const prune = () => removeExpiredJobs().catch(error => console.error('Job cleanup:', error.name));
@@ -143,10 +147,11 @@ async function generate(req, res, id) {
     const useModel = Boolean(key && color && !busy && recentStarts.length < 3);
     if (useModel) {
       busy = true;
-      activeJobs.set(id, 'portrait');
+      activeJobs.add(id);
     }
+    const fallback = makeLocalStanding(id, color);
     try {
-      await saveJobImage(portrait, makeLocalStanding(id, color));
+      await saveJobImage(portrait, fallback);
     } catch (error) {
       if (useModel) {
         activeJobs.delete(id);
@@ -166,7 +171,7 @@ async function generate(req, res, id) {
         parameters: { n: 1, size: '2048*1024', prompt_extend: false, watermark: false },
       };
       recentStarts.push(Date.now());
-      void completeJob(id, input);
+      void completeJob(id, input, fallback);
     }
     res.writeHead(202, { 'Cache-Control': 'no-store' });
     res.end();
@@ -253,21 +258,21 @@ async function generateAvatar(input) {
   }
 }
 
-async function generateGroundedPose(standing, motion) {
+async function generateGroundedPose(standingReference, motion, signal) {
   const actionInput = {
     model,
     input: { messages: [{ role: 'user', content: [
-      asImage(standing, 'image/png'),
+      standingReference,
       { text: groundedPrompt.replace('{动作}', motion) },
     ] }] },
     parameters: { n: 1, size: '1024*1024', prompt_extend: false, watermark: false },
   };
-  const pose = await requestSprite(actionInput);
+  const pose = await requestSprite(actionInput, signal);
   try {
     return await processPoseImage(pose, 'pose');
   } catch (error) {
     if (error.reason !== 'POSE_PROCESSING_FAILED') throw error;
-    return processPoseImage(await requestSprite(actionInput), 'pose');
+    return processPoseImage(await requestSprite(actionInput, signal), 'pose');
   }
 }
 
@@ -282,34 +287,63 @@ async function saveJobImage(path, bytes) {
   }
 }
 
-async function completeJob(id, input) {
+async function saveAvatarBundle(id, image, actions) {
+  const temporary = await mkdtemp(join(jobDir, id + '.batch-'));
   try {
-    const { image, hasJump } = await generateAvatar(input);
-    await saveJobImage(join(jobDir, id + '.png'), image);
-    if (!hasJump) return;
-    activeJobs.set(id, 'actions');
+    for (const [index, result] of actions.entries()) {
+      if (result.status === 'fulfilled') {
+        await writeFile(join(temporary, 'action-' + index + '.png'), result.value, { mode: 0o600 });
+      }
+    }
+    await writeFile(join(temporary, 'portrait.png'), image, { mode: 0o600 });
+    await rename(temporary, bundlePath(id));
+  } catch (error) {
+    await rm(temporary, { recursive: true, force: true }).catch(() => {});
+    throw error;
+  }
+}
 
+async function completeJob(id, input, fallback) {
+  try {
+    const { image, hasJump } = await generateAvatar(input).catch(error => {
+      console.error('Using local standing avatar:', {
+        reason: avatarReason(error), stage: error.avatarStage, mode: error.mode,
+        providerStatus: error.providerStatus, providerCode: error.providerCode,
+      });
+      return { image: fallback, hasJump: false };
+    });
+    let actions = [];
     try {
-      const standing = await processPoseImage(image, 'standing');
-      for (const [index, motion] of groundedActions.entries()) {
-        try {
-          const pose = await generateGroundedPose(standing, motion);
-          await saveJobImage(actionPathFor(id, index), pose);
-        } catch (error) {
-          console.error('Optional avatar action failed:', index, avatarReason(error));
+      const standing = hasJump ? await processPoseImage(image, 'standing') : image;
+      const reference = asImage(standing, 'image/png');
+      const signal = AbortSignal.timeout(120_000);
+      actions = await Promise.allSettled(groundedActions.map(motion =>
+        generateGroundedPose(reference, motion, signal)));
+      for (const [index, result] of actions.entries()) {
+        if (result.status === 'rejected') {
+          console.error('Optional avatar action failed:', index, avatarReason(result.reason));
         }
       }
     } catch (error) {
       console.error('Optional avatar actions unavailable:', avatarReason(error));
     }
+    if (image !== fallback || actions.some(action => action.status === 'fulfilled')) {
+      await saveAvatarBundle(id, image, actions);
+    }
   } catch (error) {
-    console.error('Using local standing avatar:', {
-      reason: avatarReason(error), stage: error.avatarStage, mode: error.mode,
-      providerStatus: error.providerStatus, providerCode: error.providerCode,
-    });
+    console.error('Using local standing avatar:', avatarReason(error));
   } finally {
     activeJobs.delete(id);
     busy = false;
+  }
+}
+
+async function readJobImage(path) {
+  try {
+    return await readFile(path);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return null;
   }
 }
 
@@ -322,19 +356,18 @@ function sendPortrait(res, image) {
 }
 
 async function jobResult(res, id) {
-  const wasActive = activeJobs.has(id) || acceptingJobs.has(id);
+  if (activeJobs.has(id) || acceptingJobs.has(id)) {
+    return res.writeHead(202, { 'Cache-Control': 'no-store' }).end();
+  }
   const portrait = join(jobDir, id + '.png');
   try {
-    const image = await readFile(portrait);
-    if (isLocalStanding(image) && activeJobs.get(id) === 'portrait') {
+    const image = await readJobImage(join(bundlePath(id), 'portrait.png')) || await readJobImage(portrait);
+    if (activeJobs.has(id) || acceptingJobs.has(id)) {
       return res.writeHead(202, { 'Cache-Control': 'no-store' }).end();
     }
-    return sendPortrait(res, image);
-  } catch (error) {
-    if (error.code !== 'ENOENT') return json(res, 500, '暂时无法读取形象。');
-  }
-  if (wasActive || activeJobs.has(id) || acceptingJobs.has(id)) {
-    return res.writeHead(202, { 'Cache-Control': 'no-store' }).end();
+    if (image) return sendPortrait(res, image);
+  } catch {
+    return json(res, 500, '暂时无法读取形象。');
   }
 
   // Older accepted jobs can still be restored without access to the original photo.
@@ -354,10 +387,20 @@ async function jobResult(res, id) {
 
 async function actionResult(req, res, id, index) {
   if (req.method !== 'GET' || !index) return res.writeHead(405).end();
-  const wasActive = activeJobs.has(id);
-  const png = await readFile(actionPathFor(id, index)).catch(() => null);
-  if (!png) return res.writeHead(wasActive || activeJobs.has(id) ? 202 : 404, { 'Cache-Control': 'no-store' }).end();
-  res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }).end(png);
+  if (activeJobs.has(id) || acceptingJobs.has(id)) {
+    return res.writeHead(202, { 'Cache-Control': 'no-store' }).end();
+  }
+  try {
+    const image = await readJobImage(join(bundlePath(id), 'action-' + index + '.png'))
+      || await readJobImage(legacyActionPath(id, index));
+    if (activeJobs.has(id) || acceptingJobs.has(id)) {
+      return res.writeHead(202, { 'Cache-Control': 'no-store' }).end();
+    }
+    if (!image) return res.writeHead(404, { 'Cache-Control': 'no-store' }).end();
+    return res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' }).end(image);
+  } catch {
+    return json(res, 500, '暂时无法读取动作。');
+  }
 }
 
 const server = createServer(async (req, res) => {

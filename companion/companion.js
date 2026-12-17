@@ -234,7 +234,7 @@
   async function checkJob(id, missingChecks = 0) {
     if (id !== job) return;
     setBusy(true);
-    status.textContent = '正在后台制作小管家和动作。可以关闭网页，下次用这个浏览器回来查看。';
+    status.textContent = '正在制作小管家和五个动作，完成后会一起显示。现在可以关闭网页，下次用这个浏览器回来查看。';
     try {
       const response = await fetch(endpoint, {
         headers: { 'X-Companion-Job': id }, signal: AbortSignal.timeout(15_000),

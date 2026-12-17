@@ -69,5 +69,5 @@ test('avatar submission checks Python before contacting provider and preserves a
   assert.equal(result.headers.get('X-Companion-Source'), 'local-standing');
   assert.match(throttled.logs(), /DASHSCOPE_HTTP_429/);
   assert.doesNotMatch(throttled.logs(), /private provider detail/);
-  assert.equal(calls, 1);
+  assert.equal(calls, 6);
 });
