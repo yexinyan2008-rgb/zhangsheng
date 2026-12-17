@@ -47,7 +47,8 @@ for index in range(rows * columns):
     )
     if alpha_bg > 0:
         pixels = []
-        for red, green, blue, alpha in cell.get_flattened_data():
+        get_pixels = getattr(cell, "get_flattened_data", cell.getdata)
+        for red, green, blue, alpha in get_pixels():
             distance = max(abs(red - red_bg), abs(green - green_bg), abs(blue - blue_bg))
             opacity = min(1, max(0, (distance - 28) / 16))
             pixels.append((red, green, blue, round(alpha * opacity)))

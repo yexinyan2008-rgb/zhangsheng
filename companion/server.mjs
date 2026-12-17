@@ -19,7 +19,10 @@ function processPoseImage(png, mode) {
   return new Promise((resolve, reject) => {
     const child = execFile(process.env.COMPANION_PYTHON || 'python3', [transparencyScript, mode], {
       encoding: 'buffer', maxBuffer: 12 * 1024 ** 2, timeout: 20_000,
-    }, (error, stdout) => error ? reject(error) : resolve(stdout));
+    }, (error, stdout) => {
+      if (error) reject(Object.assign(error, { avatarStage: 'image-processing', mode }));
+      else resolve(stdout);
+    });
     child.stdin.on('error', () => {});
     child.stdin.end(png);
   });
@@ -161,17 +164,26 @@ async function requestSprite(input) {
     } else if (/moderation|sensitive/i.test(code)) {
       failure = '百炼未接受这张照片，请换一张。';
     }
-    throw Object.assign(new Error('DashScope HTTP ' + upstream.status + ' (' + code + ')'), { userMessage: failure });
+    throw Object.assign(new Error('DashScope rejected the request'), {
+      userMessage: failure, avatarStage: 'provider-response', providerStatus: upstream.status,
+      providerCode: /^[a-z0-9_.-]{1,64}$/i.test(code) ? code : undefined,
+    });
   }
   const image = result.output?.choices?.[0]?.message?.content?.find(item => item.image)?.image;
   const downloadUrl = new URL(image);
   if (downloadUrl.protocol !== 'https:' || !downloadUrl.hostname.endsWith('.aliyuncs.com')) {
-    throw new Error('Unexpected DashScope image host');
+    throw Object.assign(new Error('Unexpected DashScope image host'), { avatarStage: 'image-download' });
   }
   const download = await fetch(downloadUrl, { signal, redirect: 'error' });
-  if (!download.ok) throw new Error('DashScope image download failed');
+  if (!download.ok) {
+    throw Object.assign(new Error('DashScope image download failed'), {
+      avatarStage: 'image-download', providerStatus: download.status,
+    });
+  }
   const png = Buffer.from(await download.arrayBuffer());
-  if (!photoTypes.get('image/png').valid(png)) throw new Error('Invalid image response');
+  if (!photoTypes.get('image/png').valid(png)) {
+    throw Object.assign(new Error('Invalid image response'), { avatarStage: 'image-download' });
+  }
   return png;
 }
 
@@ -253,7 +265,10 @@ async function completeJob(id, pending, input) {
     }
   } catch (error) {
     const failure = '这次未能制作出可用的小管家形象，已保留当前形象。';
-    console.error('Avatar job failed:', error.name, error.cause?.code || '');
+    console.error('Avatar job failed:', {
+      stage: error.avatarStage, mode: error.mode, error: error.name, code: error.cause?.code || error.code,
+      providerStatus: error.providerStatus, providerCode: error.providerCode,
+    });
     await writeFile(join(jobDir, id + '.failed'), failure, { mode: 0o600 }).catch(() => {});
   } finally {
     await rm(pending, { force: true }).catch(() => {});
