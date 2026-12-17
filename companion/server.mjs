@@ -17,13 +17,29 @@ const endpoint = new URL('/api/v1/services/aigc/multimodal-generation/generation
 const asImage = (bytes, type) => ({ image: 'data:' + type + ';base64,' + bytes.toString('base64') });
 const transparencyScript = fileURLToPath(new URL('transparent-png.py', import.meta.url));
 
+function avatarFailure(reason, userMessage, details = {}) {
+  return Object.assign(new Error(reason), { reason, userMessage, ...details });
+}
+
+// Never log raw subprocess output, signed download URLs or provider responses.
+function avatarReason(error) {
+  return error.reason || error.cause?.code || error.code || error.name;
+}
+
 function processPoseImage(png, mode, timeout = 20_000) {
   return new Promise((resolve, reject) => {
     const child = execFile(process.env.COMPANION_PYTHON || 'python3', [transparencyScript, mode], {
       encoding: 'buffer', maxBuffer: 12 * 1024 ** 2, timeout,
-    }, (error, stdout) => {
-      if (error) reject(Object.assign(error, { avatarStage: 'image-processing', mode }));
-      else resolve(stdout);
+    }, (error, stdout, stderr) => {
+      if (!error) return resolve(stdout);
+      let reason = 'POSE_PROCESSING_FAILED';
+      if (error.code === 'ENOENT') reason = 'PYTHON_NOT_FOUND';
+      else if (error.killed) reason = 'PYTHON_TIMEOUT';
+      else if (stderr?.toString().includes("No module named 'PIL'")) reason = 'PILLOW_MISSING';
+      else if (mode === '--check') reason = 'PYTHON_CHECK_FAILED';
+      reject(avatarFailure(reason, '服务器暂时无法处理头像，请稍后再试。', {
+        avatarStage: 'image-processing', mode, code: error.code
+      }));
     });
     child.stdin.on('error', () => {});
     child.stdin.end(png);
@@ -115,13 +131,16 @@ async function generate(req, res, id) {
       throw error;
     })) return res.writeHead(202, { 'Cache-Control': 'no-store' }).end();
 
-    const sample = await processPoseImage(bytes, 'clothing-color', 1500).catch(() => null);
+    const sample = await processPoseImage(bytes, 'clothing-color', 1500).catch(error => {
+      console.error('Using local standing avatar:', avatarReason(error));
+      return null;
+    });
     const sampledColor = sample?.toString().trim().split(/\s+/).map(Number);
     const color = sampledColor?.length === 3 && sampledColor.every(value =>
       Number.isInteger(value) && value >= 0 && value <= 255) ? sampledColor : undefined;
     const now = Date.now();
     while (recentStarts.length && now - recentStarts[0] >= 60_000) recentStarts.shift();
-    const useModel = key && !busy && recentStarts.length < 3;
+    const useModel = Boolean(key && color && !busy && recentStarts.length < 3);
     if (useModel) {
       busy = true;
       activeJobs.set(id, 'portrait');
@@ -181,26 +200,25 @@ async function requestSprite(input, signal = AbortSignal.timeout(120_000)) {
     } else if (/moderation|sensitive/i.test(code)) {
       failure = '百炼未接受这张照片，请换一张。';
     }
-    throw Object.assign(new Error('DashScope rejected the request'), {
-      userMessage: failure, avatarStage: 'provider-response', providerStatus: upstream.status,
+    throw avatarFailure('DASHSCOPE_HTTP_' + upstream.status, failure, {
+      avatarStage: 'provider-response', providerStatus: upstream.status,
       providerCode: /^[a-z0-9_.-]{1,64}$/i.test(code) ? code : undefined,
     });
   }
   const image = result.output?.choices?.[0]?.message?.content?.find(item => item.image)?.image;
+  if (!image || !URL.canParse(image)) throw avatarFailure('DASHSCOPE_MISSING_IMAGE', undefined, { avatarStage: 'provider-response' });
   const downloadUrl = new URL(image);
   if (downloadUrl.protocol !== 'https:' || !downloadUrl.hostname.endsWith('.aliyuncs.com')) {
-    throw Object.assign(new Error('Unexpected DashScope image host'), { avatarStage: 'image-download' });
+    throw avatarFailure('UNEXPECTED_IMAGE_HOST', undefined, { avatarStage: 'image-download' });
   }
   const download = await fetch(downloadUrl, { signal, redirect: 'error' });
   if (!download.ok) {
-    throw Object.assign(new Error('DashScope image download failed'), {
+    throw avatarFailure('IMAGE_DOWNLOAD_HTTP_' + download.status, undefined, {
       avatarStage: 'image-download', providerStatus: download.status,
     });
   }
   const png = Buffer.from(await download.arrayBuffer());
-  if (!photoTypes.get('image/png').valid(png)) {
-    throw Object.assign(new Error('Invalid image response'), { avatarStage: 'image-download' });
-  }
+  if (!photoTypes.get('image/png').valid(png)) throw avatarFailure('INVALID_IMAGE_FORMAT', undefined, { avatarStage: 'image-download' });
   return png;
 }
 
@@ -219,7 +237,8 @@ async function generateAvatar(input) {
     const strip = await requestSprite(input, signal);
     try {
       return { image: await processPoseImage(strip, 'jump'), hasJump: true };
-    } catch {
+    } catch (error) {
+      if (error.reason !== 'POSE_PROCESSING_FAILED') throw error;
       const standingPrompt = prompt.split('输出一张横向四格')[0]
         + '只输出一个独立的全身站姿角色。完整头脚，四周留空，使用均匀纯洋红色 #FF00FF 背景供去底。没有阴影、文字或边框。';
       const standing = await requestSprite({
@@ -246,7 +265,8 @@ async function generateGroundedPose(standing, motion) {
   const pose = await requestSprite(actionInput);
   try {
     return await processPoseImage(pose, 'pose');
-  } catch {
+  } catch (error) {
+    if (error.reason !== 'POSE_PROCESSING_FAILED') throw error;
     return processPoseImage(await requestSprite(actionInput), 'pose');
   }
 }
@@ -276,15 +296,15 @@ async function completeJob(id, input) {
           const pose = await generateGroundedPose(standing, motion);
           await saveJobImage(actionPathFor(id, index), pose);
         } catch (error) {
-          console.error('Optional avatar action failed:', index, error.name);
+          console.error('Optional avatar action failed:', index, avatarReason(error));
         }
       }
     } catch (error) {
-      console.error('Optional avatar actions unavailable:', error.name);
+      console.error('Optional avatar actions unavailable:', avatarReason(error));
     }
   } catch (error) {
     console.error('Using local standing avatar:', {
-      stage: error.avatarStage, mode: error.mode, error: error.name, code: error.cause?.code || error.code,
+      reason: avatarReason(error), stage: error.avatarStage, mode: error.mode,
       providerStatus: error.providerStatus, providerCode: error.providerCode,
     });
   } finally {

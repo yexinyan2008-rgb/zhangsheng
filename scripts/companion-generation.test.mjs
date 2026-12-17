@@ -23,7 +23,11 @@ async function setup(t) {
     }
   }
   t.after(async () => { await stop(); await rm(dir, { recursive: true }); });
+  const samplePython = join(dir, 'sample-python');
   async function start(provider = '') {
+    if (provider === 'pending') {
+      await writeFile(samplePython, '#!/bin/sh\nprintf "70 120 160\\n"\n', { mode: 0o700 });
+    }
     server = spawn(process.execPath, [
       '--import', 'data:text/javascript,' + encodeURIComponent(mockProvider), 'companion/server.mjs',
     ], {
@@ -31,7 +35,7 @@ async function setup(t) {
       env: {
         ...process.env, HOST: '127.0.0.1', PORT: '0', FAMILY_ADMIN_KEY: '',
         COMPANION_JOB_DIR: dir, PUBLIC_RECORDS_DB_PATH: join(dir, 'records.sqlite'),
-        COMPANION_ORIGIN: '', COMPANION_PYTHON: join(dir, 'missing-python'),
+        COMPANION_ORIGIN: '', COMPANION_PYTHON: provider === 'pending' ? samplePython : join(dir, 'missing-python'),
         DASHSCOPE_API_KEY: provider ? 'mock-provider-key' : '', TEST_PROVIDER: provider,
       },
     });
